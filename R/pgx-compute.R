@@ -314,6 +314,27 @@ pgx.createPGX <- function(counts,
     return(NULL)
   }
 
+  ## Every column reaches pgx.annotate, one row per counts row in counts order.
+  ## Duplicated counts rownames are made unique as pgx.annotate does: a
+  ## data.frame cannot hold them. Aligned before preprocessing, because
+  ## aggregation by symbol reads annot by source row position.
+  if (!is.null(annot_table)) {
+    message("[pgx.createPGX] dim(annot_table) = ", nrow(annot_table), " x ", ncol(annot_table))
+    ndups <- sum(duplicated(rownames(annot_table)))
+    message("[pgx.createPGX] annot_table has ", ndups, " duplicated rows")
+    ids <- make_unique(rownames(counts))
+    if (!identical(rownames(annot_table), ids)) {
+      ndiff <- sum(!rownames(counts) %in% rownames(annot_table))
+      message("[pgx.createPGX] WARNING: annot_table has ", ndiff, " different rownames as counts")
+      if (nrow(annot_table) != nrow(counts)) {
+        message("[pgx.createPGX] WARNING: annot_table has different nrows. forcing dimensions.")
+      }
+      ii <- match(rownames(counts), rownames(annot_table))
+      annot_table <- annot_table[ii, , drop = FALSE]
+      rownames(annot_table) <- ids
+    }
+  }
+
   ## -------------------------------------------------------------------
   ## Build the analysis matrix once
   ## -------------------------------------------------------------------
@@ -398,26 +419,6 @@ pgx.createPGX <- function(counts,
     keep.x
   )
   settings$preprocess <- preprocess.metadata
-
-  ## Every column reaches pgx.annotate, one row per counts row in counts order.
-  ## Duplicated counts rownames are made unique as pgx.annotate does: a
-  ## data.frame cannot hold them.
-  if (!is.null(annot_table)) {
-    message("[pgx.createPGX] dim(annot_table) = ", nrow(annot_table), " x ", ncol(annot_table))
-    ndups <- sum(duplicated(rownames(annot_table)))
-    message("[pgx.createPGX] annot_table has ", ndups, " duplicated rows")
-    ids <- make_unique(rownames(counts))
-    if (!identical(rownames(annot_table), ids)) {
-      ndiff <- sum(!rownames(counts) %in% rownames(annot_table))
-      message("[pgx.createPGX] WARNING: annot_table has ", ndiff, " different rownames as counts")
-      if (nrow(annot_table) != nrow(counts)) {
-        message("[pgx.createPGX] WARNING: annot_table has different nrows. forcing dimensions.")
-      }
-      ii <- match(rownames(counts), rownames(annot_table))
-      annot_table <- annot_table[ii, , drop = FALSE]
-      rownames(annot_table) <- ids
-    }
-  }
 
   if (sum(is.na(X)) > 0) {
     message("[pgx.createPGX] X has ", sum(is.na(X)), " missing values")
