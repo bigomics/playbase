@@ -48,18 +48,23 @@
     na.rm = TRUE
   )
 
-  data.frame(
+  out <- data.frame(
     gene = info$symbol,
     annotation = info$title,
     logFC = omicsai::omicsai_format_num(mx$meta.fx[ord], 3L),
     q = omicsai::omicsai_format_pvalue(mx$meta.q[ord]),
-    avg_first = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
-    avg_second = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
-    significant_methods = paste0(support, "/", ncol(qmat)),
-    sign_agreement = paste0(round(100 * sign_consistent), "%"),
     stringsAsFactors = FALSE,
     check.names = FALSE
   )
+  # Older PGX files store no group means (avg.0/avg.1) in gx.meta: leave the
+  # columns out instead of failing the whole report.
+  if (!is.null(mx[["avg.0"]]) && !is.null(mx[["avg.1"]])) {
+    out$avg_first <- omicsai::omicsai_format_num(mx[["avg.0"]][ord], 3L)
+    out$avg_second <- omicsai::omicsai_format_num(mx[["avg.1"]][ord], 3L)
+  }
+  out$significant_methods <- paste0(support, "/", ncol(qmat))
+  out$sign_agreement <- paste0(round(100 * sign_consistent), "%")
+  out
 }
 
 .de_contrast_summary <- function(pgx, slice) {

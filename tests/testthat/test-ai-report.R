@@ -46,3 +46,39 @@ test_that(".pathways_meta_fx leaves finite meta.fx untouched", {
   mx <- list(meta.fx = c(A = 1.5, B = -2.0), fc = NULL)
   expect_equal(.pathways_meta_fx(mx, c(TRUE, TRUE)), c(A = 1.5, B = -2.0))
 })
+
+test_that(".de_gene_table leaves out group means an older PGX does not store", {
+  # Older PGX files keep only meta.fx/meta.p/meta.q/fc/p/q per contrast in
+  # gx.meta (no avg.0/avg.1) and title their genes in gene_title.
+  features <- c("P1", "P2", "P3")
+  methods <- list(features, c("ttest", "limma"))
+  mx <- data.frame(
+    meta.fx = c(1.5, -0.7, 0.4), meta.p = c(1e-4, 1e-3, 0.2),
+    meta.q = c(1e-3, 0.01, 0.3), row.names = features
+  )
+  mx$fc <- matrix(c(1.4, -0.6, 0.5, 1.6, -0.8, 0.3), 3, dimnames = methods)
+  mx$p <- matrix(c(1e-4, 1e-3, 0.2, 1e-4, 1e-3, 0.3), 3, dimnames = methods)
+  mx$q <- matrix(c(1e-3, 0.01, 0.3, 1e-3, 0.02, 0.4), 3, dimnames = methods)
+  pgx <- list(genes = data.frame(
+    symbol = c("A", "B", "C"), gene_title = c("alpha", "beta", "gamma"),
+    row.names = features
+  ))
+
+  up <- .de_gene_table(pgx, mx, "up", n = 50L)
+  expect_equal(up$gene, c("A", "C"))
+  expect_equal(up$annotation, c("alpha", "gamma"))
+  expect_equal(
+    names(up),
+    c("gene", "annotation", "logFC", "q", "significant_methods", "sign_agreement")
+  )
+
+  mx$avg.0 <- c(5, 6, 7)
+  mx$avg.1 <- c(6.5, 5.3, 7.4)
+  up <- .de_gene_table(pgx, mx, "up", n = 50L)
+  expect_equal(
+    names(up),
+    c("gene", "annotation", "logFC", "q", "avg_first", "avg_second",
+      "significant_methods", "sign_agreement")
+  )
+  expect_equal(up$avg_first, c("5.000", "7.000"))
+})
