@@ -238,3 +238,87 @@ test_that("createPGX options accept one batch method per layer", {
     "one per named layer"
   )
 })
+
+test_that("createPGX options pass aggregation keys through untouched", {
+  counts <- matrix(1:4, 2, dimnames = list(c("gx:a", "px:b"), c("s1", "s2")))
+  opts <- .pgx_preprocess_options(
+    list(
+      dedup = "aggregate",
+      dedup_by = c(gx = "symbol", px = "none"),
+      dedup_method = c(gx = "mean", px = "robustSummary")
+    ),
+    counts,
+    norm_method = "CPM",
+    average.duplicated = TRUE,
+    batch.correct.method = "no_batch_correct"
+  )
+  expect_identical(opts$dedup, "aggregate")
+  expect_identical(opts$dedup_by, c(gx = "symbol", px = "none"))
+  expect_identical(opts$dedup_method, c(gx = "mean", px = "robustSummary"))
+
+  legacy <- .pgx_preprocess_options(
+    list(normalize = FALSE),
+    counts,
+    norm_method = "CPM",
+    average.duplicated = TRUE,
+    batch.correct.method = "no_batch_correct"
+  )
+  expect_identical(legacy$dedup, "average")
+  expect_null(legacy$dedup_by)
+  expect_null(legacy$dedup_method)
+})
+
+test_that("createPGX aggregates X by symbol while counts keep source rows", {
+  ids <- c("P1_pepA", "P1_pepB", "P2_pepC")
+  counts <- matrix(
+    c(10, 20, 30, 40, 20, 30, 40, 50, 5, 10, 15, 20),
+    nrow = 3L,
+    byrow = TRUE,
+    dimnames = list(ids, paste0("S", 1:4))
+  )
+  samples <- data.frame(
+    group = c("a", "a", "b", "b"),
+    row.names = colnames(counts)
+  )
+  contrasts <- matrix(
+    samples$group,
+    ncol = 1L,
+    dimnames = list(colnames(counts), "b_vs_a")
+  )
+  annot <- data.frame(symbol = c("P1", "P1", "P2"), row.names = ids)
+  ## Rows arrive out of counts order; symbols must still follow source rows.
+  pgx <- suppressMessages(playbase::pgx.createPGX(
+    counts = counts,
+    samples = samples,
+    contrasts = contrasts,
+    organism = "No organism",
+    datatype = "proteomics",
+    annot_table = annot[rev(ids), , drop = FALSE],
+    preprocess = list(
+      input_space = "counts",
+      output_space = "log2",
+      normalize = FALSE,
+      normalize_args = list(prior = 1),
+      dedup = "aggregate",
+      dedup_by = "symbol",
+      dedup_method = "robustSummary"
+    ),
+    add.gmt = FALSE,
+    filter.genes = FALSE,
+    only.known = FALSE,
+    only.proteincoding = FALSE,
+    convert.hugo = FALSE,
+    prune.samples = FALSE
+  ))
+
+  expect_identical(pgx$counts, counts)
+  expect_identical(nrow(pgx$X), 2L)
+  expect_identical(rownames(pgx$X), c("P1_pepA", "P2_pepC"))
+  expect_true(all(rownames(pgx$X) %in% rownames(pgx$genes)))
+  expect_identical(pgx$settings$options$dedup_method, "robustSummary")
+  expect_identical(
+    pgx$settings$preprocess$alignment$rows,
+    list(c(1L, 2L), 3L)
+  )
+  expect_equal(pgx$X["P2_pepC", ], log2(counts["P2_pepC", ] + 1))
+})
