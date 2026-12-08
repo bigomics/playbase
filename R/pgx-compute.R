@@ -10,7 +10,7 @@
 #' @param samples.file Path to samples data file. Rows are samples, columns are sample info.
 #' @param contrasts.file (optional) Path to contrasts file. Rows and columns define contrasts.
 #' @param gxmethods a string with the gene-level methods to use. The default value is \code{"trend.limma,edger.qlf,deseq2.wald"}
-#' @param gsetmethods a string with the gene-set methods to use. The default value is \code{"fisher,gsva,fgsea"}
+#' @param gsetmethods a string with the gene-set methods to use. The default value is \code{"fisher,gsva,fgsea"}. Also supported: \code{"hpgsea"}, the faster pre-ranked GSEA engine.
 #' @param extra a string with the extra modules to use. The default value is \code{"meta.go,deconv,infer,drugs,wordcloud"}
 #' @return list. represents a pgx object. It contains the data and analysis results.
 #' @examples
@@ -652,7 +652,7 @@ pgx.createPGX <- function(counts,
 #' @param pgx A pgx object containing the input data
 #' @param max.genes Maximum number of genes to test. Default is 19999.
 #' @param gx.methods Methods for differential expression analysis at the gene level. Default is c("ttest.welch", "trend.limma", "edger.qlf").
-#' @param gset.methods Methods for differential analysis at the gene set level. Default is c("fisher", "gsva", "fgsea").
+#' @param gset.methods Methods for differential analysis at the gene set level. Default is c("fisher", "gsva", "fgsea"). "hpgsea" is also supported; it is a faster pre-ranked GSEA engine, but its enrichment scores are not identical to those of "fgsea".
 #' @param do.cluster Logical indicating whether to run sample clustering. Default is TRUE.
 #' @param do.clustergenesets Logical indicating whether to cluster gene sets.
 #' @param do.clustergenes Logical indicating whether to cluster genes. Default is TRUE.
@@ -819,7 +819,7 @@ pgx.computePGX <- function(pgx,
   )
   GENESETTEST.METHODS <- c(
     "fisher", "gsva", "ssgsea", "spearman",
-    "camera", "fry", "fgsea"
+    "camera", "fry", "fgsea", "hpgsea"
   ) ## no GSEA, too slow...
 
   ## ------------------ gene level tests ---------------------

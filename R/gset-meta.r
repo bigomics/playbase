@@ -5,14 +5,14 @@
 
 #' Fit Contrasts with All Gene Set Enrichment Methods
 #'
-#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
+#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, fgsea, and hpgsea.
 #'
 #' @param gmt The gene set matrix.
 #' @param X The gene expression matrix.
 #' @param G The gene annotation matrix.
 #' @param design The experimental design matrix.
 #' @param contr.matrix The contrast matrix.
-#' @param methods A character vector specifying the gene set enrichment methods to use.
+#' @param methods A character vector specifying the gene set enrichment methods to use. Note that "hpgsea" and "fgsea" are not interchangeable: hpgsea is much faster, but its enrichment score is the area under the running-sum curve rather than the maximum deviation, and it does not report leading genes.
 #' @param mc.threads The number of threads to use for parallel computing.
 #' @param mc.cores The number of CPU cores to use for parallel computing.
 #' @param batch.correct Logical indicating whether to correct for batch effects.
@@ -31,7 +31,7 @@ gset.fitContrastsWithAllMethods <- function(gmt,
                                             use.replaid = FALSE,
                                             batch.correct = TRUE) {
   ALL.GENESET.METHODS <- c(
-    "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "fgsea"
+    "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "fgsea", "hpgsea"
   )
 
   timings <- c()
@@ -308,10 +308,13 @@ gset.fitContrastsWithAllMethods <- function(gmt,
     }
 
     ## fast GSEA
-    if ("fgsea" %in% method) {
+    if ("fgsea" %in% method || "hpgsea" %in% method) {
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
+    }
+
+    if ("fgsea" %in% method) {
       tt <- system.time(
         output <- fgsea::fgseaSimple(gmt, rnk,
           nperm = 10000,
@@ -325,6 +328,21 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
       colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
       res[["fgsea"]] <- output
+    }
+
+    ## fast GSEA (hpgsea). Note: no LEADING GENES column, since hpgsea
+    ## does not report a leading edge. Gene sets that hpgsea drops (too
+    ## small, or no genes present) come back as all-NA rows below.
+    if ("hpgsea" %in% method) {
+      tt <- system.time(
+        output <- hp.gsea(gmt, rnk, nperm = 10000)
+      )
+      timings <- rbind(timings, c("hpgsea", tt))
+      output <- output[match(names(gmt), output$pathway), ]
+      rownames(output) <- names(gmt)
+      output <- output[, c("NES", "pval", "padj", "size")]
+      colnames(output) <- c("score", "p.value", "q.value", "SIZE")
+      res[["hpgsea"]] <- output
     }
 
     res2 <- list(results = res, timings = timings)

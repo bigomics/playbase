@@ -11,7 +11,7 @@
 #' @param pgx A data object representing multi-omics data.
 #' @param custom.geneset Custom geneset object.
 #' @param test.methods Character vector with the methods to use for testing.
-#'  Currently supported: "gsva", "camera", "fgsea".
+#'  Currently supported: "gsva", "camera", "fgsea", "hpgsea".
 #' @param remove.outputs Logical indicating whether to remove large outputs.
 #'
 #' @return The updated \code{pgx} object with computed test genesets.
@@ -43,7 +43,7 @@ compute_testGenesets <- function(pgx,
 
   ALL.GSET.METHODS <- c(
     "fisher", "ssgsea", "gsva", "spearman", "camera", "fry",
-    "fgsea", "gsea.permPH", "gsea.permGS", "gseaPR"
+    "fgsea", "hpgsea", "gsea.permPH", "gsea.permGS", "gseaPR"
   )
 
   ## convert to gene list

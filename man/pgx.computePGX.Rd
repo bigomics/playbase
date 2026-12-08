@@ -32,7 +32,7 @@ pgx.computePGX(
 
 \item{gx.methods}{Methods for differential expression analysis at the gene level. Default is c("ttest.welch", "trend.limma", "edger.qlf").}
 
-\item{gset.methods}{Methods for differential analysis at the gene set level. Default is c("fisher", "gsva", "fgsea").}
+\item{gset.methods}{Methods for differential analysis at the gene set level. Default is c("fisher", "gsva", "fgsea"). "hpgsea" is also supported; it is a faster pre-ranked GSEA engine, but its enrichment scores are not identical to those of "fgsea".}
 
 \item{do.cluster}{Logical indicating whether to run sample clustering. Default is TRUE.}
 

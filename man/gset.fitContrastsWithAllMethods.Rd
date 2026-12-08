@@ -28,7 +28,7 @@ gset.fitContrastsWithAllMethods(
 
 \item{contr.matrix}{The contrast matrix.}
 
-\item{methods}{A character vector specifying the gene set enrichment methods to use.}
+\item{methods}{A character vector specifying the gene set enrichment methods to use. Note that "hpgsea" and "fgsea" are not interchangeable: hpgsea is much faster, but its enrichment score is the area under the running-sum curve rather than the maximum deviation, and it does not report leading genes.}
 
 \item{mc.threads}{The number of threads to use for parallel computing.}
 
@@ -40,5 +40,5 @@ gset.fitContrastsWithAllMethods(
 A list containing the results of the gene set enrichment analyses for each method.
 }
 \description{
-This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
+This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, fgsea, and hpgsea.
 }

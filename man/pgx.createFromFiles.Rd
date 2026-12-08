@@ -26,7 +26,7 @@ pgx.createFromFiles(
 
 \item{gxmethods}{a string with the gene-level methods to use. The default value is \code{"trend.limma,edger.qlf,deseq2.wald"}}
 
-\item{gsetmethods}{a string with the gene-set methods to use. The default value is \code{"fisher,gsva,fgsea"}}
+\item{gsetmethods}{a string with the gene-set methods to use. The default value is \code{"fisher,gsva,fgsea"}. Also supported: \code{"hpgsea"}, the faster pre-ranked GSEA engine.}
 
 \item{extra}{a string with the extra modules to use. The default value is \code{"meta.go,deconv,infer,drugs,wordcloud"}}
 }

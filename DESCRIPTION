@@ -77,6 +77,7 @@ Imports:
     GSEABase,
     GSVA,
     harmony,
+    hpgsea,
     HiClimR,
     htmlwidgets,
     httr,
@@ -208,4 +209,6 @@ Remotes:
     DeconRNASeq=url::https://bioconductor.org/packages/3.18/bioc/src/contrib/DeconRNASeq_1.44.0.tar.gz,
     plaid=url::https://github.com/bigomics/plaid/archive/HEAD.zip,
     grr=url::https://cran.r-project.org/src/contrib/Archive/grr/grr_0.9.1.tar.gz,
-    metaLINCS=url::https://github.com/bigomics/metaLINCS/archive/HEAD.zip
+    metaLINCS=url::https://github.com/bigomics/metaLINCS/archive/HEAD.zip,
+    hpgsea=url::https://github.com/pnnl/hpgsea/archive/HEAD.zip
+Config/roxygen2/version: 8.1.0

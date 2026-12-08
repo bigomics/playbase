@@ -1816,18 +1816,21 @@ wgcna.run_enrichment_methods <- function(ME, me.genes, GMT, geneX,
     ## we pre-select to make this faster
     Pmin <- sapply(pval.list, function(P) apply(P, 1, min))
     sel <- head(order(rowMeans(apply(Pmin, 2, rank))), 5 * ntop)
-    message("[wgcna.run_enrichment_methods] pre-selecting ", length(sel), " sets for fgsea/Fisher test...")
+    message("[wgcna.run_enrichment_methods] pre-selecting ", length(sel), " sets for fgsea/hpgsea/Fisher test...")
     sel <- rownames(Pmin)[sel]
     gmt <- gmt[sel]
   }
 
-  ## fGSEA. Compute gene correlation to eigengenes ME, then do
+  ## fGSEA/hpGSEA. Compute gene correlation to eigengenes ME, then do
   ## pre-ranked enrichment on rho value.
-  if ("fgsea" %in% methods) {
-    message("[wgcna.run_enrichment_methods] calculating module fgsea...")
+  if ("fgsea" %in% methods || "hpgsea" %in% methods) {
     ss <- intersect(colnames(geneX), rownames(ME))
     xrho <- cor(t(geneX[, ss, drop = FALSE]), ME[ss, , drop = FALSE], use = "pairwise")
     xrho[is.na(xrho)] <- 0
+  }
+
+  if ("fgsea" %in% methods) {
+    message("[wgcna.run_enrichment_methods] calculating module fgsea...")
     res <- list()
     i <- 1
     for (i in 1:ncol(xrho)) {
@@ -1842,6 +1845,24 @@ wgcna.run_enrichment_methods <- function(ME, me.genes, GMT, geneX,
     colnames(nes) <- colnames(pval) <- names(res)
     rho.list[["fgsea"]] <- nes
     pval.list[["fgsea"]] <- pval
+  }
+
+  ## hpGSEA. Same as fgsea above, but using the faster hpgsea engine.
+  ## Note that hpgsea does not report a leading edge, and that it may
+  ## drop very small gene sets, which then become NA for that module.
+  if ("hpgsea" %in% methods) {
+    message("[wgcna.run_enrichment_methods] calculating module hpgsea...")
+    res <- list()
+    for (i in 1:ncol(xrho)) {
+      k <- colnames(xrho)[i]
+      res[[k]] <- hp.gsea(gmt, xrho[, i], nperm = 10000)
+    }
+    pw <- names(gmt)
+    nes <- vapply(res, function(r) r$NES[match(pw, r$pathway)], numeric(1))
+    pval <- vapply(res, function(r) r$pval[match(pw, r$pathway)], numeric(1))
+    rownames(nes) <- rownames(pval) <- pw
+    rho.list[["hpgsea"]] <- nes
+    pval.list[["hpgsea"]] <- pval
   }
 
   ## Perform fisher-test on (extended) ME genes. The ME genes might

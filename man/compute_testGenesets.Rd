@@ -18,7 +18,7 @@ compute_testGenesets(
 \item{custom.geneset}{Custom geneset object.}
 
 \item{test.methods}{Character vector with the methods to use for testing.
-Currently supported: "gsva", "camera", "fgsea".}
+Currently supported: "gsva", "camera", "fgsea", "hpgsea".}
 
 \item{remove.outputs}{Logical indicating whether to remove large outputs.}
 }
