@@ -24,8 +24,12 @@
 ##   2. hpgsea does not report a leading edge, so no "LEADING GENES"
 ##      column is produced for this method.
 ##
-## Because of (1) and (2), hpgsea is offered as a separate gene set
-## method and fgsea remains the default.
+## Because (1) and (2) are a real behaviour change, hpgsea has replaced
+## fgsea as the pre-ranked GSEA method in the gene set pipeline, and
+## "fgsea" is kept only as an alias that maps to "hpgsea". Callers that
+## need a leading edge still call fgsea directly (see R/pgx-mofa.R,
+## R/pgx-wordcloud.R and R/pgx-signature.R), which is why 'fgsea' stays
+## in DESCRIPTION Imports.
 
 ## Is the hpgsea package available?
 hp.available <- function() {

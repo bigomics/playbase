@@ -87,7 +87,7 @@ test_that("hp.gsea errors on empty input", {
 test_that("gset.fitContrastsWithAllMethods dispatches hpgsea", {
   ## small synthetic contrast: 200 genes, 6 vs 6 samples, one planted
   ## up-set. Checks that "hpgsea" is accepted as a method and that the
-  ## output has the same shape as the fgsea one (minus LEADING GENES).
+  ## output has the expected shape.
   set.seed(7)
   genes <- paste0("G", 1:200)
   samples <- paste0("S", 1:12)
@@ -109,21 +109,54 @@ test_that("gset.fitContrastsWithAllMethods dispatches hpgsea", {
   res <- playbase::gset.fitContrastsWithAllMethods(
     gmt = playbase::mat2gmt(G), X = X, G = G,
     design = NULL, contr.matrix = contr,
-    methods = c("fgsea", "hpgsea")
+    methods = c("hpgsea")
   )
 
-  expect_true(all(c("fgsea", "hpgsea") %in% names(res$outputs)))
+  expect_true("hpgsea" %in% names(res$outputs))
   hp <- res$outputs[["hpgsea"]]$grp
-  fg <- res$outputs[["fgsea"]]$grp
   expect_equal(colnames(hp), c("score", "p.value", "q.value", "SIZE"))
   expect_equal(rownames(hp), names(sets))
   expect_equal(unname(hp$SIZE), c(25L, 40L, 20L))
-  ## fgsea additionally reports a leading edge
-  expect_true("LEADING GENES" %in% colnames(fg))
-  ## the planted set is the top-ranked one under both engines
+  ## hpgsea reports no leading edge
+  expect_false("LEADING GENES" %in% colnames(hp))
+  ## the planted set is the top-ranked one
   expect_equal(rownames(hp)[which.max(hp$score)], "up")
-  expect_equal(rownames(fg)[which.max(fg$score)], "up")
   expect_true(hp["up", "p.value"] < 0.05)
   ## hpgsea is registered in the timing table
   expect_true("hpgsea" %in% rownames(res$timings))
+})
+
+test_that("\"fgsea\" is accepted as an alias for \"hpgsea\"", {
+  ## "fgsea" was replaced by "hpgsea". Passing the old name must not
+  ## silently drop the method: it has to resolve to hpgsea.
+  set.seed(7)
+  genes <- paste0("G", 1:200)
+  samples <- paste0("S", 1:12)
+  grp <- rep(c("ctrl", "trt"), each = 6)
+  X <- matrix(rnorm(200 * 12), 200, 12, dimnames = list(genes, samples))
+  X[genes[1:25], grp == "trt"] <- X[genes[1:25], grp == "trt"] + 2
+
+  sets <- list(up = genes[1:25], rnd1 = sample(genes, 40))
+  G <- Matrix::Matrix(0, 200, 2, sparse = TRUE)
+  rownames(G) <- genes
+  colnames(G) <- names(sets)
+  for (i in seq_along(sets)) G[sets[[i]], i] <- 1
+
+  contr <- matrix(
+    as.numeric(grp == "trt") / 6 - as.numeric(grp == "ctrl") / 6,
+    12, 1, dimnames = list(samples, "grp")
+  )
+
+  expect_message(
+    res <- playbase::gset.fitContrastsWithAllMethods(
+      gmt = playbase::mat2gmt(G), X = X, G = G,
+      design = NULL, contr.matrix = contr,
+      methods = c("fgsea")
+    ),
+    regexp = "replaced by"
+  )
+  ## only the hpgsea result is produced, under the hpgsea name
+  expect_setequal(names(res$outputs), "hpgsea")
+  expect_setequal(rownames(res$timings), "hpgsea")
+  expect_equal(colnames(res$outputs[["hpgsea"]]$grp), c("score", "p.value", "q.value", "SIZE"))
 })

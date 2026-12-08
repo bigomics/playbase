@@ -5,14 +5,17 @@
 
 #' Fit Contrasts with All Gene Set Enrichment Methods
 #'
-#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, fgsea, and hpgsea.
+#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and hpgsea.
+#'
+#' Pre-ranked GSEA uses "hpgsea", which replaced the former "fgsea" call.
+#' "fgsea" is still accepted as an alias that maps to "hpgsea".
 #'
 #' @param gmt The gene set matrix.
 #' @param X The gene expression matrix.
 #' @param G The gene annotation matrix.
 #' @param design The experimental design matrix.
 #' @param contr.matrix The contrast matrix.
-#' @param methods A character vector specifying the gene set enrichment methods to use. Note that "hpgsea" and "fgsea" are not interchangeable: hpgsea is much faster, but its enrichment score is the area under the running-sum curve rather than the maximum deviation, and it does not report leading genes.
+#' @param methods A character vector specifying the gene set enrichment methods to use. Pre-ranked GSEA is "hpgsea", which has replaced "fgsea"; "fgsea" remains accepted as an alias for "hpgsea". Note that hpgsea is not identical to the former fgsea: its enrichment score is the area under the running-sum curve rather than the maximum deviation, and it does not report leading genes, so no "LEADING GENES" column is produced.
 #' @param mc.threads The number of threads to use for parallel computing.
 #' @param mc.cores The number of CPU cores to use for parallel computing.
 #' @param batch.correct Logical indicating whether to correct for batch effects.
@@ -31,7 +34,7 @@ gset.fitContrastsWithAllMethods <- function(gmt,
                                             use.replaid = FALSE,
                                             batch.correct = TRUE) {
   ALL.GENESET.METHODS <- c(
-    "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "fgsea", "hpgsea"
+    "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "hpgsea"
   )
 
   timings <- c()
@@ -47,6 +50,15 @@ gset.fitContrastsWithAllMethods <- function(gmt,
   if (is.null(methods) || methods[1] == "*") {
     methods <- ALL.GENESET.METHODS
   }
+
+  ## "fgsea" has been replaced by the faster "hpgsea" engine. Accept the
+  ## old name as an alias so existing calls keep working, instead of
+  ## silently dropping the method below.
+  if ("fgsea" %in% methods) {
+    message("NOTE: 'fgsea' is replaced by 'hpgsea'. Using 'hpgsea' instead.")
+    methods <- union(setdiff(methods, "fgsea"), "hpgsea")
+  }
+
   methods <- intersect(methods, ALL.GENESET.METHODS)
   message("calculating methods:", paste(methods, collapse = " "))
 
@@ -307,33 +319,15 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       res[["fry"]] <- output
     }
 
-    ## fast GSEA
-    if ("fgsea" %in% method || "hpgsea" %in% method) {
+    ## fast GSEA (hpgsea). Replaces the former fgsea call, which was
+    ## ~30x slower on this workload. Note: no LEADING GENES column, since
+    ## hpgsea does not report a leading edge. Gene sets that hpgsea drops
+    ## (too small, or no genes present) come back as all-NA rows below.
+    if ("hpgsea" %in% method) {
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
-    }
 
-    if ("fgsea" %in% method) {
-      tt <- system.time(
-        output <- fgsea::fgseaSimple(gmt, rnk,
-          nperm = 10000,
-          minSize = 1, maxSize = 9999, nproc = 1
-        ) ## nproc0 fails!!!
-      )
-      timings <- rbind(timings, c("fgsea", tt))
-      output <- as.data.frame(output)
-      output <- output[match(names(gmt), output$pathway), ]
-      rownames(output) <- names(gmt)
-      output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
-      colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
-      res[["fgsea"]] <- output
-    }
-
-    ## fast GSEA (hpgsea). Note: no LEADING GENES column, since hpgsea
-    ## does not report a leading edge. Gene sets that hpgsea drops (too
-    ## small, or no genes present) come back as all-NA rows below.
-    if ("hpgsea" %in% method) {
       tt <- system.time(
         output <- hp.gsea(gmt, rnk, nperm = 10000)
       )
