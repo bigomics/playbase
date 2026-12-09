@@ -42,5 +42,5 @@ empty gene-set results. NULL or "*" means: all supported methods.}
 A list containing the results of the gene set enrichment analyses for each method.
 }
 \description{
-This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
+This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea (computed with the fast hpgsea engine).
 }

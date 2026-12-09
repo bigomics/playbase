@@ -2,7 +2,7 @@
 % Please edit documentation in R/ai-report-drugs.R
 \name{drugs.moaEnrichment}
 \alias{drugs.moaEnrichment}
-\title{On-the-fly MOA / target enrichment via fgsea}
+\title{On-the-fly MOA / target enrichment via GSEA}
 \usage{
 drugs.moaEnrichment(dsea_table, field = c("moa", "target"), nperm = 5000)
 }
@@ -14,10 +14,10 @@ drug names as row names.}
 \item{field}{One of \code{"moa"} or \code{"target"}. Selects the
 annotation column to tokenise into pseudo gene sets.}
 
-\item{nperm}{Integer. Number of fgsea permutations.}
+\item{nperm}{Integer. Number of GSEA permutations.}
 }
 \value{
-A data.frame of fgsea results (\code{pathway}, \code{NES},
+A data.frame of GSEA results (\code{pathway}, \code{NES},
   \code{pval}, \code{padj}, \code{size}, ...) ordered by descending
   \code{|NES|}. Returns \code{NULL} if the input is empty or no
   tokens are found.
@@ -33,7 +33,7 @@ Computes MOA-level or target-level enrichment by treating
 Tokens are extracted from the selected annotation column by
   splitting on \code{|}, \code{;} or \code{,}. Empty / \code{NA} /
   \code{"N/A"} tokens are dropped. Each unique token defines a gene set
-  (the set of drugs annotated with that token), and fgsea ranks them
+  (the set of drugs annotated with that token), and GSEA ranks them
   against the NES vector. Useful for AI report generation where the
   report context only has the drug-level table and needs MOA-level signal
   on the fly.
