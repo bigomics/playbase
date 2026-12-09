@@ -133,6 +133,13 @@ hp.gsea <- function(pathways,
     sort = FALSE
   )
   supported <- names(formals(hpgsea::hpgsea))
+  ## A '...' in the signature absorbs any argument, so one this version does
+  ## not name explicitly is still accepted. Stripping it in that case would
+  ## silently discard arguments that change the statistics, so treat every
+  ## argument we build as supported and pass them through untouched.
+  if ("..." %in% supported) {
+    supported <- union(supported, names(call.args))
+  }
   dropped <- setdiff(names(call.args), supported)
   ## Only report arguments that change the statistics. 'nthreads' and
   ## 'sort' are performance/ordering only, so dropping them is harmless
