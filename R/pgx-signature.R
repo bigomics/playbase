@@ -147,7 +147,7 @@ pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm 
   ## combine up/down into one (unsigned GSEA test)
   system.time({
     gmt <- rbind(sig100.up, sig100.dn)
-    gmt <- unlist(apply(gmt, 2, list), recursive = FALSE)
+    gmt <- apply(gmt, 2, function(x) unique(as.character(x[!is.na(x) & nzchar(x)])))
     names(gmt) <- colnames(sig100.up)
     res <- hpgsea.runPos(gmt, fc, nperm = nperm, min_size = 2, max_size = 200)
   })
