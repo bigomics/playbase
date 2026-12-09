@@ -1,0 +1,173 @@
+##
+## This file is part of the Omics Playground project.
+## Copyright (c) 2018-2026 BigOmics Analytics SA. All rights reserved.
+##
+
+## ================================================================================
+## ===================== FAST WEBSTER GSEA (hpgsea) ===============================
+## ================================================================================
+##
+## Internal gene set enrichment for ranked statistics. The heavy lifting is
+## done by the 'hpgsea' package (a fast pre-ranked GSEA implementation). This
+## file only adapts and normalises its output so playbase code (and legacy
+## 'fgsea' calls) keep receiving the familiar fgsea result columns.
+##
+
+#' Run fast pre-ranked GSEA with hpgsea
+#'
+#' @description Fast wrapper around \code{hpgsea::hpgsea()} that returns a
+#'   result data.frame using the classic fgsea column names and ordering,
+#'   i.e. \code{pathway}, \code{pval}, \code{padj}, \code{ES}, \code{NES} and
+#'   \code{size}, ordered by increasing p-value (rows named by pathway).
+#'   This is the internal engine used throughout playbase in place of
+#'   \code{fgsea::fgsea()}.
+#'
+#' @param gene_sets Named list of gene sets (a GMT), each a character vector
+#'   of genes (an unnamed vector per element, as produced by
+#'   \code{apply(mat, 2, list)}). Genes that are not ranked are ignored.
+#' @param stats Numeric vector of ranked statistics named by gene. Missing
+#'   and infinite values are dropped before testing.
+#' @param nperm Number of permutations. Default 10000.
+#' @param min_size,max_size Minimum and maximum gene set size (number of
+#'   genes overlapping \code{stats}). Defaults as in fgsea.
+#' @param seed Integer seed for the permutations. If NULL, a fresh random
+#'   seed is drawn from the R RNG, so results follow calls to
+#'   \code{set.seed()} (as with fgsea).
+#'
+#' @return A data.frame with columns \code{pathway}, \code{pval},
+#'   \code{padj}, \code{ES}, \code{NES} and \code{size}, or \code{NULL} if
+#'   no gene set could be tested. Rows are named by pathway.
+#'
+#' @noRd
+hpgsea.run <- function(gene_sets, stats, nperm = 10000L, min_size = 15L,
+                       max_size = 500, seed = NULL) {
+  ## The implementation takes differently named arguments: callers may have
+  ## local variables clashing with the shorter names used here.
+  return(hpgsea.run_core(
+    gene_sets = gene_sets, stats = stats, nperm = nperm,
+    min_size = min_size, max_size = max_size, seed = seed
+  ))
+}
+
+
+## Implementation of hpgsea.run() (see its documentation above).
+#'
+#' @noRd
+hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
+                            seed) {
+  if (!is.list(gene_sets) || length(gene_sets) == 0 || length(stats) == 0) {
+    return(NULL)
+  }
+  if (base::is.null(names(gene_sets)) || !base::is.numeric(unclass(stats))) {
+    stop("[hpgsea.run] gene sets must be named and stats must be numeric")
+  }
+
+  ## ranked statistics as a plain double vector with unique gene names
+  rnk <- as.double(unclass(stats))
+  names(rnk) <- as.character(names(stats))
+  ## a single-column matrix (as from some rowMeans computations) is fine
+  if (!base::is.null(dim(rnk)) && ncol(rnk) == 1) rnk <- rnk[, 1]
+  rnk <- rnk[base::which(!is.na(rnk) & !is.nan(rnk) & !is.infinite(rnk))]
+  rnk <- rnk[!base::duplicated(names(rnk))]
+  if (base::length(rnk) < 3) {
+    message("[hpgsea.run] WARNING: not enough ranked statistics")
+    return(NULL)
+  }
+  ## hpgsea reports NA enrichment scores for sets having only zero-valued
+  ## genes (as fgsea does). Nudge exact zeros so every set gets a score.
+  zeros <- base::which(rnk == 0)
+  if (base::length(zeros) > 0) rnk[zeros] <- stats::rnorm(base::length(zeros), sd = 1e-6)
+
+  ## Gene sets become character vectors of ranked genes. Each element may
+  ## be a (named) logical/numeric presence vector (as from
+  ## apply(mat, 2, list)) or a character vector of gene names.
+  genesets <- lapply(gene_sets, function(x) {
+    x <- unlist(x, use.names = FALSE)
+    if (base::is.logical(x) || base::is.numeric(x)) x <- names(x)[x != 0]
+    x <- base::as.character(x)
+    base::unique(x[!base::is.na(x) & x %in% names(rnk)])
+  })
+  keep <- base::vapply(genesets, function(x) base::length(x) > 0, TRUE)
+  genesets <- genesets[keep]
+  base::names(genesets) <- base::names(gene_sets)[keep]
+  if (base::length(genesets) == 0) return(NULL)
+
+  ## hpgsea validates that min_size < n_genes. Drop min_size if the
+  ## ranked list is too small to ever hold a set.
+  if (min_size >= base::length(rnk)) min_size <- 2L
+
+  ## hpgsea uses its own (dqrng) RNG. Draw a seed from the R RNG so that
+  ## playbase results remain reproducible with set.seed() as before.
+  if (base::is.null(seed)) seed <- base::sample.int(.Machine$integer.max, 1)
+  args <- base::list(
+    stats = rnk,
+    gene_sets = genesets,
+    alpha = 1,
+    nperm = nperm,
+    min_size = min_size,
+    max_size = max_size,
+    sort = TRUE,
+    alternative = "two.sided"
+  )
+  if ("seed" %in% base::names(base::formals(hpgsea::hpgsea))) {
+    args$seed <- base::as.integer(seed)
+  }
+  res <- tryCatch(
+    base::do.call(hpgsea::hpgsea, args),
+    error = function(e) {
+      message("[hpgsea.run] WARNING: ", conditionMessage(e))
+      NULL
+    }
+  )
+  if (base::is.null(res) || nrow(res) == 0) return(NULL)
+  res <- base::as.data.frame(res)
+
+  out <- base::data.frame(
+    pathway = base::as.character(res$set),
+    pval = base::as.numeric(res$p_value),
+    padj = base::as.numeric(res$adj_p_value),
+    ES = base::as.numeric(res$ES),
+    NES = base::as.numeric(res$NES),
+    size = base::as.integer(res$set_size),
+    stringsAsFactors = FALSE
+  )
+  out <- out[base::order(out$pval, na.last = TRUE), , drop = FALSE]
+  rownames(out) <- out$pathway
+  out
+}
+
+
+#' Run fast one-sided positive GSEA with hpgsea
+#'
+#' @description Like \code{hpgsea.run()} but using an unsigned (absolute)
+#'   rank statistic collapsed with \code{sqrt(x^2+y^2)}, i.e. the analogue
+#'   of \code{fgsea::fgseaSimple(..., scoreType = "pos")} as used for the
+#'   up/down signature gene sets.
+#'
+#' @param gene_sets Named list of gene sets (a GMT). Should hold the
+#'   up-regulation genes of each gene set followed by its down-regulation
+#'   genes (as \code{rbind()} of the up and down matrices).
+#' @param fc Named vector of (signed) gene-level statistics.
+#'
+#' @inheritParams hpgsea.run
+#'
+#' @return A data.frame with columns \code{pathway}, \code{pval},
+#'   \code{padj}, \code{ES}, \code{NES} and \code{size}, or \code{NULL}.
+#'
+#' @noRd
+hpgsea.runPos <- function(gene_sets, fc, nperm = 10000L, min_size = 15L,
+                          max_size = 500, seed = NULL) {
+  genes <- names(fc)
+  up <- unlist(lapply(fc, function(f) max(f, 0)))
+  dn <- unlist(lapply(fc, function(f) max(-f, 0)))
+  stat <- sqrt(up**2 + dn**2)
+  names(stat) <- genes
+  hpgsea.run(
+    gene_sets = gene_sets,
+    stats = stat,
+    nperm = nperm,
+    min_size = min_size,
+    max_size = max_size,
+    seed = seed
+  )
+}

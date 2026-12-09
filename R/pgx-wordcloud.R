@@ -104,8 +104,11 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
-  suppressWarnings(res <- fgsea::fgseaSimple(gmt, rms.FC, nperm = 1000))
-  res$leadingEdge <- sapply(res$leadingEdge, paste, collapse = "//")
+  suppressWarnings(res <- hpgsea.run(gmt, rms.FC, nperm = 1000))
+  if (is.null(res) || nrow(res) == 0) {
+    message("[pgx.calculateWordCloud] WARNING:: GSEA returned no results")
+    return(NULL)
+  }
   colnames(res)[1] <- "word"
 
   ## --------- only significant and positive
@@ -119,13 +122,16 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
     names(fc) <- rownames(W)
     fc <- fc + 0.01 * stats::rnorm(length(fc))
     gmt1 <- gmt[as.character(res$word)]
-    res1 <- fgsea::fgseaSimple(gmt1, fc, nperm = 1000)
-    res1$leadingEdge <- sapply(res1$leadingEdge, paste, collapse = "//")
-
+    res1 <- hpgsea.run(gmt1, fc, nperm = 1000)
+    if (is.null(res1) || nrow(res1) == 0) next
     colnames(res1)[1] <- "word"
     all.gsea[[colnames(S)[i]]] <- res1
   }
   all.gsea[["rms.FC"]] <- res
+  if (length(all.gsea) < 2) {
+    message("[pgx.calculateWordCloud] WARNING:: no GSEA results for any contrast")
+    return(NULL)
+  }
 
   if (!is.null(progress)) progress$inc(0.25 * pg.unit, detail = "clustering")
 
@@ -220,7 +226,8 @@ word.gsea <- function(terms) {
   word.gmt <- tapply(term.rep, unlist(term.words), list)
   rnk <- length(terms):1
   names(rnk) <- terms
-  res <- fgsea::fgsea(word.gmt, rnk)
+  res <- hpgsea.run(word.gmt, rnk, min_size = 2, max_size = length(terms))
+  if (is.null(res)) return(data.frame())
   res <- res[order(res$pval), ]
   head(res)
 }

@@ -5,7 +5,7 @@
 
 #' Fit Contrasts with All Gene Set Enrichment Methods
 #'
-#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
+#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea (computed with the fast hpgsea engine).
 #'
 #' @param gmt The gene set matrix.
 #' @param X The gene expression matrix.
@@ -326,20 +326,31 @@ gset.fitContrastsWithAllMethods <- function(gmt,
 
     ## fast GSEA
     if ("fgsea" %in% method) {
-      rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
-      rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
-      if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
-      tt <- system.time(
-        output <- fgsea::fgseaSimple(gmt, rnk,
-          nperm = 10000,
-          minSize = 1, maxSize = 9999, nproc = 1
-        ) ## nproc0 fails!!!
-      )
+      rnk <- rowMeans(xx[, yy == 1, drop = FALSE], na.rm = TRUE) -
+        rowMeans(xx[, yy == 0, drop = FALSE], na.rm = TRUE)
+      rnk <- as.vector(rnk) + 1e-8 * stats::rnorm(length(rnk))
+      names(rnk) <- rownames(xx)
+      idx <- which(is.na(rnk) | is.nan(rnk) | is.infinite(rnk))
+      if (length(idx) > 0) rnk <- rnk[setdiff(seq_along(rnk), idx)]
+      tt <- system.time({
+        output <- hpgsea.run(gene_sets = gmt, stats = rnk,
+          nperm = 10000, min_size = 2, max_size = 9999
+        )
+        if (is.null(output)) {
+          output <- data.frame(
+            pathway = names(gmt), ES = NA_real_, NES = NA_real_,
+            pval = NA_real_, padj = NA_real_, size = NA_integer_,
+            stringsAsFactors = FALSE, row.names = names(gmt)
+          )
+          if (length(gmt) == 0) output <- output[0, , drop = FALSE]
+        }
+      })
       timings <- rbind(timings, c("fgsea", tt))
-      output <- as.data.frame(output)
-      output <- output[match(names(gmt), output$pathway), ]
+      output <- output[match(names(gmt), output$pathway), , drop = FALSE]
       rownames(output) <- names(gmt)
-      output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
+      ## NOTE: leading edge genes are not returned by the fast engine
+      output <- output[, c("NES", "pval", "padj", "size")]
+      output$leadingEdge <- NA
       colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
       res[["fgsea"]] <- output
     }

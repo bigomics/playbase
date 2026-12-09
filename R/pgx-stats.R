@@ -342,8 +342,12 @@ stats.numsig <- function(X, y, lfc = 1, q = 0.05, set.na = NULL,
       gsa <- data.frame(rho = gsa$rho[, 1], p.value = gsa$p.value[, 1], q.value = gsa$q.value[, 1])
     } else if (gs.method == "fgsea") {
       gsets <- mat2gmt(t(gmt))
-      gsa <- fgsea::fgsea(gsets, fc0)
-      gsa <- data.frame(rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj)
+      gsa <- hpgsea.run(gsets, fc0, nperm = 10000)
+      if (is.null(gsa) || nrow(gsa) == 0) stop("GSEA returned no results")
+      gsa <- data.frame(
+        rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj,
+        row.names = gsa$pathway
+      )
     } else {
       stop("unknown geneset method: ", gs.method)
     }

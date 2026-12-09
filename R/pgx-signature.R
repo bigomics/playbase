@@ -112,11 +112,10 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
 #' @param h5.file: HDF5 file of reference expression signatures
 #' @param nsig:    number of significant genes
 #' @param ntop:    number of top signatures (in abs(rho)) to report
-#' @param nperm:   number of permuations for fGSEA
+#' @param nperm:   number of permuations for GSEA
 #'
 #' @export
 pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm = 10000) {
-  bpparam <- BiocParallel::MulticoreParam(2)
 
   if (is.null(names(fc))) stop("fc must have names")
   ## mouse... mouse...
@@ -143,18 +142,21 @@ pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm 
   colnames(sig100.dn) <- cn[sel.idx]
 
   ## ------------------------------------------------------------
-  ## Test signatures using fGSEA (this is pretty fast. amazing.)
+  ## Test signatures using GSEA (fast hpgsea implementation)
   ## ------------------------------------------------------------
   ## combine up/down into one (unsigned GSEA test)
   system.time({
     gmt <- rbind(sig100.up, sig100.dn)
     gmt <- unlist(apply(gmt, 2, list), recursive = FALSE)
     names(gmt) <- colnames(sig100.up)
-    res <- fgsea::fgseaSimple(gmt, abs(fc), nperm = nperm, scoreType = "pos", BPPARAM = bpparam)
+    res <- hpgsea.runPos(gmt, fc, nperm = nperm, min_size = 2, max_size = 200)
   })
+  if (is.null(res) || nrow(res) == 0) {
+    message("[pgx.correlateSignatureH5] WARNING: GSEA returned no results")
+    return(NULL)
+  }
 
   res$ES <- NULL
-  res$leadingEdge <- NULL
   res$pval <- NULL
 
   ## --------------------------------------------------
@@ -468,7 +470,7 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
   rhdf5::h5write(names(gmt), h5.file, "enrichment/genesets")
 
   if ("gsea" %in% methods) {
-    cat("[pgx.addEnrichmentSignaturesH5] starting fGSEA for", length(gmt), "gene sets...")
+    cat("[pgx.addEnrichmentSignaturesH5] starting GSEA for", length(gmt), "gene sets...")
     i <- 1
     F1 <- lapply(colnames(X), function(i) {
       xi <- X[, i]
@@ -476,11 +478,15 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))
       suppressMessages(suppressWarnings(
-        res1 <- fgsea::fgseaSimple(gmt, xi, nperm = 10000, nproc = 1)
+        res1 <- hpgsea.run(gmt, xi, nperm = 10000)
       ))
+      if (is.null(res1)) {
+        return(rep(NA, length(gmt)))
+      }
       r <- res1$NES
       names(r) <- res1$pathway
-      r
+      r[setdiff(names(gmt), res1$pathway)] <- NA
+      r[match(names(gmt), names(r))]
     })
     F1 <- do.call(cbind, F1)
     F1 <- F1[match(names(gmt), rownames(F1)), , drop = FALSE]
