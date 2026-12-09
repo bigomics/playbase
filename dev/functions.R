@@ -97,6 +97,10 @@ scan_packages <- function(path='R') {
   if (!("hpgsea" %in% pkg.imports)) pkg.imports <- c(pkg.imports, "hpgsea")
 
   pkg.installed <- installed.packages()[,'Package']
+  ## a package that is both an import and a remote is installed once, as
+  ## its remote (an orphaned CRAN entry cannot be installed by name)
+  both <- intersect(pkg.imports, names(pkg.remotes))
+  pkg.imports <- setdiff(pkg.imports, both)
   pkg.missing <- setdiff( c(pkg.imports,names(pkg.remotes)), pkg.installed)
   missing.imports <- setdiff(pkg.imports, pkg.installed)
   missing.remotes <- pkg.remotes[!(names(pkg.remotes) %in% pkg.installed)]

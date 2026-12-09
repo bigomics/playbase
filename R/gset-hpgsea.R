@@ -63,11 +63,15 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
     stop("[hpgsea.run] gene sets must be named and stats must be numeric")
   }
 
-  ## ranked statistics as a plain double vector with unique gene names
-  rnk <- as.double(unclass(stats))
-  names(rnk) <- as.character(names(stats))
-  ## a single-column matrix (as from some rowMeans computations) is fine
-  if (!base::is.null(dim(rnk)) && ncol(rnk) == 1) rnk <- rnk[, 1]
+  ## ranked statistics as a plain double vector with unique gene names.
+  ## A single-column matrix (as from some rowMeans computations) takes
+  ## its row names.
+  rnk <- unclass(stats)
+  rnk.names <- base::names(stats)
+  if (!base::is.null(base::dim(rnk))) rnk.names <- base::rownames(rnk)
+  rnk <- base::as.vector(rnk)
+  rnk <- as.double(rnk)
+  names(rnk) <- rnk.names
   rnk <- rnk[base::which(!is.na(rnk) & !is.nan(rnk) & !is.infinite(rnk))]
   rnk <- rnk[!base::duplicated(names(rnk))]
   if (base::length(rnk) < 3) {
@@ -83,9 +87,14 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
   ## be a (named) logical/numeric presence vector (as from
   ## apply(mat, 2, list)) or a character vector of gene names.
   genesets <- lapply(gene_sets, function(x) {
-    x <- unlist(x, use.names = FALSE)
-    if (base::is.logical(x) || base::is.numeric(x)) x <- names(x)[x != 0]
-    x <- base::as.character(x)
+    if (base::is.list(x) && base::length(x) == 1) x <- x[[1]]
+    if (base::is.logical(x) || base::is.numeric(x)) {
+      ## presence vector (as from apply(mat, 2, list)): the genes are
+      ## the names, values mark membership
+      x <- names(x)[!base::is.na(x) & x != 0]
+    } else {
+      x <- base::as.character(x)
+    }
     base::unique(x[!base::is.na(x) & x %in% names(rnk)])
   })
   keep <- base::vapply(genesets, function(x) base::length(x) > 0, TRUE)
