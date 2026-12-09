@@ -72,6 +72,9 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
   rnk <- unclass(stats)
   rnk.names <- base::names(stats)
   if (!base::is.null(base::dim(rnk))) rnk.names <- base::rownames(rnk)
+  if (base::is.null(rnk.names)) {
+    stop("[hpgsea.run] stats must be named by gene")
+  }
   rnk <- base::as.vector(rnk)
   rnk <- as.double(rnk)
   names(rnk) <- rnk.names

@@ -91,11 +91,13 @@ scan_packages <- function(path='R') {
   remotes.url["playbase.epigenetics"] <- github_url("bigomics/playbase-epigenetics")
 
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
-  ## A package is declared in Imports whenever the code uses it, whether or
-  ## not it is installed: R needs it there for the namespace to load, and
-  ## Remotes only takes effect for a package that is also declared. How a
-  ## package gets installed is decided below, not here.
-  pkg.imports <- pkg.used
+  ## A package the code uses unconditionally is declared in Imports,
+  ## whether or not it is installed: R needs it there for the namespace to
+  ## load, and Remotes only takes effect for a package that is also
+  ## declared. Optional packages (playbase.epigenetics calls guarded by
+  ## requireNamespace() and declared in Suggests) stay out of Imports.
+  pkg.suggests <- c("playbase.epigenetics")
+  pkg.imports <- setdiff(pkg.used, pkg.suggests)
   pkg.installed <- installed.packages()[,'Package']
   pkg.missing <- setdiff( c(pkg.imports,names(pkg.remotes)), pkg.installed)
   ## a remote that is not installed is installed from its URL, never by
