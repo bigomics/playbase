@@ -115,7 +115,6 @@ Imports:
     pcaMethods,
     PCSF,
     plaid,
-    playbase.epigenetics,
     playdata,
     plotly,
     plotrix,
