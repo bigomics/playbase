@@ -38,3 +38,8 @@ jobs:
           llm_extra_body: '{}'
           sticky_summary: 'true'
           incremental: 'true'
+          # Noise control: only high/critical stay inline; medium+low and
+          # style/doc findings go to the sticky summary (fail-open, never dropped).
+          route_severity_below: 'medium'
+          route_categories: 'style,documentation'
+          rule: .github/ocr-rules.json
