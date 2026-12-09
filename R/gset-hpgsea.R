@@ -41,12 +41,14 @@
 #'
 #' @noRd
 hpgsea.run <- function(gene_sets, stats, nperm = 10000L, min_size = 2L,
-                       max_size = Inf, seed = NULL) {
+                       max_size = Inf, seed = NULL,
+                       alternative = "two.sided") {
   ## The implementation takes differently named arguments: callers may have
   ## local variables clashing with the shorter names used here.
   return(hpgsea.run_core(
     gene_sets = gene_sets, stats = stats, nperm = nperm,
-    min_size = min_size, max_size = max_size, seed = seed
+    min_size = min_size, max_size = max_size, seed = seed,
+    alternative = alternative
   ))
 }
 
@@ -55,7 +57,7 @@ hpgsea.run <- function(gene_sets, stats, nperm = 10000L, min_size = 2L,
 #'
 #' @noRd
 hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
-                            seed) {
+                            seed, alternative = "two.sided") {
   if (!is.list(gene_sets) || length(gene_sets) == 0 || length(stats) == 0) {
     return(NULL)
   }
@@ -117,7 +119,7 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
     min_size = min_size,
     max_size = max_size,
     sort = TRUE,
-    alternative = "two.sided"
+    alternative = alternative
   )
   res <- tryCatch(
     {
@@ -169,7 +171,8 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
 #'
 #' @noRd
 hpgsea.runPos <- function(gene_sets, fc, nperm = 10000L, min_size = 2L,
-                          max_size = Inf, seed = NULL) {
+                          max_size = Inf, seed = NULL,
+                          alternative = "greater") {
   genes <- names(fc)
   up <- unlist(lapply(fc, function(f) max(f, 0)))
   dn <- unlist(lapply(fc, function(f) max(-f, 0)))
@@ -181,6 +184,7 @@ hpgsea.runPos <- function(gene_sets, fc, nperm = 10000L, min_size = 2L,
     nperm = nperm,
     min_size = min_size,
     max_size = max_size,
-    seed = seed
+    seed = seed,
+    alternative = alternative
   )
 }
