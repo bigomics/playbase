@@ -35,15 +35,6 @@ scan_packages <- function(path='R') {
   pkg.used <- c(pkg.used, c("sf", "grr"))
   pkg.used <- setdiff(pkg.used, "playbase")
 
-  ## packages the DESCRIPTION already imports stay declared even if this
-  ## machine cannot see them in the sources (hpgsea is not on CRAN)
-  desc.imports <- character(0)
-  if (file.exists("DESCRIPTION")) {
-    desc <- read.dcf("DESCRIPTION")
-    desc.imports <- gsub("[[:space:]]", "", unlist(strsplit(desc[1, "Imports"], ",")))
-    desc.imports <- desc.imports[nzchar(desc.imports)]
-  }
-
   ## Define remote locations or versions
   github_url <- function(repo) paste0("github::",repo)
   github_url <- function(repo) {
@@ -99,11 +90,11 @@ scan_packages <- function(path='R') {
   ## BiocManager::install() a package that exists on neither CRAN nor Bioc.
   remotes.url["playbase.epigenetics"] <- github_url("bigomics/playbase-epigenetics")
 
-  ## only the packages this machine can see get a remote; a declared
-  ## import without a remote stays a plain import (the CI image does not
-  ## have hpgsea, so its remote is not registered here)
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
-  pkg.imports <- setdiff(union(pkg.used, desc.imports), names(pkg.remotes))
+  pkg.imports <- setdiff(pkg.used, names(pkg.remotes))
+  ## a declared import stays declared even where the scan cannot see it
+  ## (hpgsea is not on CRAN, so the image syncing the imports may lack it)
+  if (!("hpgsea" %in% pkg.imports)) pkg.imports <- c(pkg.imports, "hpgsea")
 
   pkg.installed <- installed.packages()[,'Package']
   pkg.missing <- setdiff( c(pkg.imports,names(pkg.remotes)), pkg.installed)
