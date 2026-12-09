@@ -110,11 +110,14 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
     sort = TRUE,
     alternative = "two.sided"
   )
-  if ("seed" %in% base::names(base::formals(hpgsea::hpgsea))) {
-    args$seed <- base::as.integer(seed)
-  }
   res <- tryCatch(
-    base::do.call(hpgsea::hpgsea, args),
+    {
+      ## older hpgsea releases take no seed
+      if ("seed" %in% base::names(base::formals(hpgsea::hpgsea))) {
+        args$seed <- base::as.integer(seed)
+      }
+      base::do.call(hpgsea::hpgsea, args)
+    },
     error = function(e) {
       message("[hpgsea.run] WARNING: ", conditionMessage(e))
       NULL
