@@ -87,7 +87,10 @@ gset.fitContrastsWithAllMethods <- function(gmt,
 
   gg <- setdiff(rownames(X), c("", NA))
   gg <- intersect(rownames(G), rownames(X))
-  G <- G[gg, names(gmt), drop = FALSE]
+  ## gene sets may hold genes outside the set matrix
+  gs.in.G <- intersect(as.character(names(gmt)), as.character(colnames(G)))
+  gmt <- gmt[match(gs.in.G, names(gmt))]
+  G <- G[gg, match(gs.in.G, colnames(G)), drop = FALSE]
   X <- X[gg, , drop = FALSE]
 
   ## --------------------------------------------------------------
