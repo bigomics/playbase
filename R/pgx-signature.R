@@ -483,7 +483,10 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
         res1 <- hpgsea.run(gmt, xi, nperm = 10000)
       ))
       if (is.null(res1)) {
-        return(rep(NA, length(gmt)))
+        ## named so the cbind() below keeps every gene set aligned
+        na.vec <- rep(NA_real_, length(gmt))
+        names(na.vec) <- names(gmt)
+        return(na.vec)
       }
       r <- res1$NES
       names(r) <- res1$pathway

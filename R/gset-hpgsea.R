@@ -29,8 +29,9 @@
 #'   and infinite values are dropped before testing.
 #' @param nperm Number of permutations. Default 10000.
 #' @param min_size,max_size Minimum and maximum gene set size (number of
-#'   genes overlapping \code{stats}). As in \code{fgsea::fgsea()} the
-#'   defaults keep every gene set with at least two ranked genes.
+#'   genes overlapping \code{stats}). By default every gene set with at
+#'   least two ranked genes is tested and no upper limit is applied, so a
+#'   migrated \code{fgsea::fgsea()} call keeps testing the sets it used to.
 #' @param seed Integer seed for the permutations. If NULL, a fresh random
 #'   seed is drawn from the R RNG, so results follow calls to
 #'   \code{set.seed()} (as with fgsea).
@@ -121,31 +122,31 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
     sort = TRUE,
     alternative = alternative
   )
-  res <- tryCatch(
-    {
-      ## older hpgsea releases take no seed
-      if ("seed" %in% base::names(base::formals(hpgsea::hpgsea))) {
-        args$seed <- base::as.integer(seed)
-      }
-      base::do.call(hpgsea::hpgsea, args)
-    },
-    error = function(e) {
-      message("[hpgsea.run] WARNING: ", conditionMessage(e))
-      NULL
+  ## The call and the mapping of its result are guarded together: a
+  ## failure in either (an older hpgsea without some argument, or a
+  ## different output schema) returns NULL, as the callers expect, rather
+  ## than raising a cryptic error while the result is mapped.
+  guarded <- function() {
+    ## older hpgsea releases take no seed
+    if ("seed" %in% base::names(base::formals(hpgsea::hpgsea))) {
+      args$seed <- base::as.integer(seed)
     }
-  )
-  if (base::is.null(res) || nrow(res) == 0) return(NULL)
-  res <- base::as.data.frame(res)
-
-  out <- base::data.frame(
-    pathway = base::as.character(res$set),
-    pval = base::as.numeric(res$p_value),
-    padj = base::as.numeric(res$adj_p_value),
-    ES = base::as.numeric(res$ES),
-    NES = base::as.numeric(res$NES),
-    size = base::as.integer(res$set_size),
-    stringsAsFactors = FALSE
-  )
+    res <- base::as.data.frame(base::do.call(hpgsea::hpgsea, args))
+    base::data.frame(
+      pathway = base::as.character(res$set),
+      pval = base::as.numeric(res$p_value),
+      padj = base::as.numeric(res$adj_p_value),
+      ES = base::as.numeric(res$ES),
+      NES = base::as.numeric(res$NES),
+      size = base::as.integer(res$set_size),
+      stringsAsFactors = FALSE
+    )
+  }
+  out <- tryCatch(guarded(), error = function(e) {
+    message("[hpgsea.run] WARNING: ", conditionMessage(e))
+    NULL
+  })
+  if (base::is.null(out) || nrow(out) == 0) return(NULL)
   out <- out[base::order(out$pval, na.last = TRUE), , drop = FALSE]
   rownames(out) <- out$pathway
   out
@@ -154,10 +155,11 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
 
 #' Run fast one-sided positive GSEA with hpgsea
 #'
-#' @description Like \code{hpgsea.run()} but using an unsigned (absolute)
-#'   rank statistic collapsed with \code{sqrt(x^2+y^2)}, i.e. the analogue
-#'   of \code{fgsea::fgseaSimple(..., scoreType = "pos")} as used for the
-#'   up/down signature gene sets.
+#' @description Like \code{hpgsea.run()} but using the unsigned rank
+#'   statistic \code{abs(fc)}, i.e. the analogue of
+#'   \code{fgsea::fgseaSimple(..., scoreType = "pos")} as used for the
+#'   up/down signature gene sets. Genes without a finite fold change are
+#'   dropped from the ranking.
 #'
 #' @param gene_sets Named list of gene sets (a GMT). Should hold the
 #'   up-regulation genes of each gene set followed by its down-regulation
@@ -173,11 +175,19 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
 hpgsea.runPos <- function(gene_sets, fc, nperm = 10000L, min_size = 2L,
                           max_size = Inf, seed = NULL,
                           alternative = "greater") {
-  genes <- names(fc)
-  up <- unlist(lapply(fc, function(f) max(f, 0)))
-  dn <- unlist(lapply(fc, function(f) max(-f, 0)))
-  stat <- sqrt(up**2 + dn**2)
-  names(stat) <- genes
+  ## the unsigned rank statistic |fc|, as fgsea's scoreType "pos" uses.
+  ## Genes without a finite fc cannot be ranked and are dropped here, not
+  ## silently downstream.
+  stat <- base::abs(base::as.vector(fc))
+  names(stat) <- names(fc)
+  keep <- base::is.finite(stat)
+  if (any(!keep)) {
+    message(
+      "[hpgsea.runPos] dropping ", sum(!keep),
+      " gene(s) with a missing fold change from the ranking"
+    )
+    stat <- stat[keep]
+  }
   hpgsea.run(
     gene_sets = gene_sets,
     stats = stat,

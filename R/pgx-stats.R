@@ -324,8 +324,8 @@ stats.numsig <- function(X, y, lfc = 1, q = 0.05, set.na = NULL,
   ldiff <- apply(avx, 1, function(x) diff(range(x)))
   sig <- (abs(ldiff) > lfc & res$adj.P.Val < q)
   sig.genes <- rownames(res)[which(sig)]
-  fc0 <- array(ldiff, dimnames = list(rownames(res)))
-  names(fc0) <- toupper(names(fc0))
+  fc0 <- as.vector(ldiff)
+  names(fc0) <- toupper(rownames(res))
 
   ## Gene sets
   is.symbol <- (mean(names(fc0) %in% colnames(playdata::GSETxGENE)) > 0.2)

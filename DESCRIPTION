@@ -70,6 +70,7 @@ Imports:
     GSEABase,
     GSVA,
     harmony,
+    hpgsea,
     htmlwidgets,
     igraph,
     iheatmapr,

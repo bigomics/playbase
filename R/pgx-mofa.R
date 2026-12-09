@@ -610,6 +610,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   ## compute GSEA (fast hpgsea implementation)
   topGMT <- GMT1[, topsets]
   gmt <- mat2gmt(topGMT)
+  ## As before, a set covering all (or nearly all) genes of a factor is
+  ## not meaningful and exhausts memory in the permutation step, so the
+  ## upper limit is one gene short of the complete ranking.
   info("[pgx.add_GMT] Performing GSEA...")
   gsea <- list()
   k <- colnames(W)[1]
@@ -617,7 +620,10 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    enr <- hpgsea.run(gmt, w, nperm = 10000)
+    enr <- hpgsea.run(
+      gmt, w, nperm = 10000,
+      min_size = 2, max_size = max(2, length(w) - 1)
+    )
     if (is.null(enr)) next
     gsea[[k]] <- enr
   }
