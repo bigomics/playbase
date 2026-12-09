@@ -103,6 +103,9 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   ## compute for average contrast
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
+  ## the genes are matched to the gene sets by name
+  rms.FC <- as.vector(rms.FC)
+  names(rms.FC) <- rownames(S)
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
   ## one-sided, as the fgsea scoreType "pos" this replaced: a word enriched
   ## at the bottom of the ranking is not a word of interest here
