@@ -104,7 +104,9 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
-  suppressWarnings(res <- hpgsea.run(gmt, rms.FC, nperm = 1000, min_size = 2))
+  ## one-sided, as the fgsea scoreType "pos" this replaced: a word enriched
+  ## at the bottom of the ranking is not a word of interest here
+  suppressWarnings(res <- hpgsea.runPos(gmt, rms.FC, nperm = 1000, min_size = 2))
   if (is.null(res) || nrow(res) == 0) {
     message("[pgx.calculateWordCloud] WARNING:: GSEA returned no results")
     return(NULL)
@@ -122,7 +124,7 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
     names(fc) <- rownames(W)
     fc <- fc + 0.01 * stats::rnorm(length(fc))
     gmt1 <- gmt[as.character(res$word)]
-    res1 <- hpgsea.run(gmt1, fc, nperm = 1000, min_size = 2)
+    res1 <- hpgsea.runPos(gmt1, fc, nperm = 1000, min_size = 2)
     if (is.null(res1) || nrow(res1) == 0) next
     colnames(res1)[1] <- "word"
     all.gsea[[colnames(S)[i]]] <- res1
@@ -226,7 +228,8 @@ word.gsea <- function(terms) {
   word.gmt <- tapply(term.rep, unlist(term.words), list)
   rnk <- length(terms):1
   names(rnk) <- terms
-  res <- hpgsea.run(word.gmt, rnk, min_size = 2, max_size = length(terms))
+  ## the term ranking is positive-only, as with fgsea's "pos" score type
+  res <- hpgsea.runPos(word.gmt, rnk, min_size = 2, max_size = length(terms))
   if (is.null(res)) return(data.frame())
   res <- res[order(res$pval), ]
   head(res)

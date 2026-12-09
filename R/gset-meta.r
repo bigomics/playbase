@@ -89,6 +89,15 @@ gset.fitContrastsWithAllMethods <- function(gmt,
   gg <- intersect(rownames(G), rownames(X))
   ## gene sets may hold genes outside the set matrix
   gs.in.G <- intersect(as.character(names(gmt)), as.character(colnames(G)))
+  dropped <- setdiff(names(gmt), gs.in.G)
+  if (length(dropped) > 0) {
+    message(
+      "[gset.fitContrastsWithAllMethods] ", length(dropped),
+      " gene set(s) are not in the set matrix and are left untested: ",
+      paste(utils::head(dropped, 10), collapse = ", "),
+      if (length(dropped) > 10) ", ..."
+    )
+  }
   gmt <- gmt[match(gs.in.G, names(gmt))]
   G <- G[gg, match(gs.in.G, colnames(G)), drop = FALSE]
   X <- X[gg, , drop = FALSE]

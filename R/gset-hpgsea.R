@@ -30,8 +30,9 @@
 #' @param nperm Number of permutations. Default 10000.
 #' @param min_size,max_size Minimum and maximum gene set size (number of
 #'   genes overlapping \code{stats}). By default every gene set with at
-#'   least two ranked genes is tested and no upper limit is applied, so a
-#'   migrated \code{fgsea::fgsea()} call keeps testing the sets it used to.
+#'   least two ranked genes is tested and no upper limit is applied. fgsea
+#'   also accepted single-gene sets; hpgsea does not, so those are left
+#'   untested.
 #' @param seed Integer seed for the permutations. If NULL, a fresh random
 #'   seed is drawn from the R RNG, so results follow calls to
 #'   \code{set.seed()} (as with fgsea).
@@ -129,12 +130,22 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
   ## failure in either (an older hpgsea without some argument, or a
   ## different output schema) returns NULL, as the callers expect, rather
   ## than raising a cryptic error while the result is mapped.
+  cols <- c("set", "p_value", "adj_p_value", "ES", "NES", "set_size")
   guarded <- function() {
     ## older hpgsea releases take no seed
     if ("seed" %in% base::names(base::formals(hpgsea::hpgsea))) {
       args$seed <- base::as.integer(seed)
     }
     res <- base::as.data.frame(base::do.call(hpgsea::hpgsea, args))
+    ## name an unexpected output schema explicitly: an engine that cannot
+    ## be read must not pass for an enrichment run with no results
+    missing.cols <- base::setdiff(cols, base::names(res))
+    if (base::length(missing.cols) > 0) {
+      stop(
+        "hpgsea returned no column ", paste(missing.cols, collapse = ", "),
+        call. = FALSE
+      )
+    }
     base::data.frame(
       pathway = base::as.character(res$set),
       pval = base::as.numeric(res$p_value),

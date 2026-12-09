@@ -489,8 +489,10 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
       xi <- xi[!is.na(xi)]
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))
+      ## one-sided and unsigned, as the fgsea scoreType "pos" this replaced:
+      ## the stored matrix compares datasets by positive enrichment only
       suppressMessages(suppressWarnings(
-        res1 <- hpgsea.run(gmt, xi, nperm = 10000)
+        res1 <- hpgsea.runPos(gmt, xi, nperm = 10000)
       ))
       if (is.null(res1)) {
         ## named so the cbind() below keeps every gene set aligned
