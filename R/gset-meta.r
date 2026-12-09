@@ -61,6 +61,16 @@ gset.fitContrastsWithAllMethods <- function(gmt,
     methods <- union(setdiff(methods, "fgsea"), "hpgsea")
   }
   methods <- intersect(methods, ALL.GENESET.METHODS)
+  ## hpgsea is not on CRAN, so it may legitimately be absent. Drop it here,
+  ## once, with a clear message: attempting it per contrast would emit a
+  ## block of all-NA rows per contrast, which downstream consumers can misread
+  ## as "nothing enriched" instead of "the engine did not run".
+  if ("hpgsea" %in% methods && !hp.available()) {
+    message("[gset.fitContrastsWithAllMethods] 'hpgsea' is not installed; ",
+            "skipping it. Install it with: ",
+            "remotes::install_github('pnnl/hpgsea')")
+    methods <- setdiff(methods, "hpgsea")
+  }
   message("calculating methods:", paste(methods, collapse = " "))
 
   ## Nothing to test (methods = character(0), or none of the given methods
@@ -464,6 +474,13 @@ gset.fitContrastsWithAllMethods <- function(gmt,
     fc <- S[[i]]
     meta.p <- apply(pv, 1, max, na.rm = TRUE) ## maximum p-statistic (simple & fast)
     meta.q <- apply(qv, 1, max, na.rm = TRUE) ## maximum q-statistic (simple & fast)
+    ## max(..., na.rm = TRUE) returns -Inf for a row on which *every* method
+    ## is NA, which happens when a method reports all-NA rows (see the
+    ## all-NA fallback below "fast GSEA") and no other method produced a
+    ## value for that set. -Inf would read as "infinitely significant"
+    ## downstream, so keep those rows NA ("no evidence") instead.
+    meta.p[is.infinite(meta.p) & meta.p < 0] <- NA_real_
+    meta.q[is.infinite(meta.q) & meta.q < 0] <- NA_real_
     ss.rank <- function(x) scale(sign(x) * rank(abs(x), na.last = "keep"), center = FALSE)
     if (nrow(S[[i]]) == 1) {
       meta.fx <- S[[i]]

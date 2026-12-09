@@ -102,6 +102,13 @@ hp.gsea <- function(pathways,
     stop("[hp.gsea] FATAL : no gene sets to test")
   }
 
+  ## Same reasoning as the 'pathways' guard above: hpgsea matches genes by
+  ## name, so an unnamed 'stats' can never match a set member and every set
+  ## comes back empty -- which callers read as "nothing significant". Fail
+  ## loudly instead of returning that silently.
+  if (is.null(names(stats))) {
+    stop("[hp.gsea] FATAL : 'stats' must be named; genes are matched by name")
+  }
   stats <- stats[!is.na(stats)]
   if (length(stats) == 0L) {
     stop("[hp.gsea] FATAL : no gene-level statistics")
