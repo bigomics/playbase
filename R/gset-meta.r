@@ -336,11 +336,14 @@ gset.fitContrastsWithAllMethods <- function(gmt,
         output <- hpgsea.run(gene_sets = gmt, stats = rnk, nperm = 10000)
         if (is.null(output)) {
           output <- data.frame(
-            pathway = names(gmt), ES = NA_real_, NES = NA_real_,
-            pval = NA_real_, padj = NA_real_, size = NA_integer_,
+            pathway = as.character(names(gmt)),
+            ES = rep(NA_real_, length(gmt)),
+            NES = rep(NA_real_, length(gmt)),
+            pval = rep(NA_real_, length(gmt)),
+            padj = rep(NA_real_, length(gmt)),
+            size = rep(NA_integer_, length(gmt)),
             stringsAsFactors = FALSE, row.names = names(gmt)
           )
-          if (length(gmt) == 0) output <- output[0, , drop = FALSE]
         }
       })
       timings <- rbind(timings, c("fgsea", tt))
@@ -348,7 +351,7 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rownames(output) <- names(gmt)
       ## NOTE: leading edge genes are not returned by the fast engine
       output <- output[, c("NES", "pval", "padj", "size"), drop = FALSE]
-      output$leadingEdge <- rep(NA, nrow(output))
+      output$leadingEdge <- rep(NA_character_, nrow(output))
       colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
       res[["fgsea"]] <- output
     }
