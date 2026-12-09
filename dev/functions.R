@@ -91,16 +91,14 @@ scan_packages <- function(path='R') {
   remotes.url["playbase.epigenetics"] <- github_url("bigomics/playbase-epigenetics")
 
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
-  pkg.imports <- setdiff(pkg.used, names(pkg.remotes))
-  ## a declared import stays declared even where the scan cannot see it
-  ## (hpgsea is not on CRAN, so the image syncing the imports may lack it)
-  if (!("hpgsea" %in% pkg.imports)) pkg.imports <- c(pkg.imports, "hpgsea")
-
+  ## A package that is both an import and a remote is installed once, as its
+  ## remote (an orphaned CRAN entry cannot be installed by name), but it must
+  ## stay declared in Imports: R needs it there for the namespace to load.
+  ## Dropping it used to be harmless because the image had everything, but
+  ## hpgsea is not on CRAN and the image syncing the imports lacks it.
   pkg.installed <- installed.packages()[,'Package']
-  ## a package that is both an import and a remote is installed once, as
-  ## its remote (an orphaned CRAN entry cannot be installed by name)
-  both <- intersect(pkg.imports, names(pkg.remotes))
-  pkg.imports <- setdiff(pkg.imports, both)
+  pkg.notinstalled <- setdiff(names(pkg.remotes), pkg.installed)
+  pkg.imports <- setdiff(pkg.used, pkg.notinstalled)
   pkg.missing <- setdiff( c(pkg.imports,names(pkg.remotes)), pkg.installed)
   missing.imports <- setdiff(pkg.imports, pkg.installed)
   missing.remotes <- pkg.remotes[!(names(pkg.remotes) %in% pkg.installed)]
