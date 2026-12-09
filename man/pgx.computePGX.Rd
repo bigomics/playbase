@@ -8,7 +8,7 @@ pgx.computePGX(
   pgx,
   max.genes = 19999,
   gx.methods = c("trend.limma", "edger.qlf", "deseq2.wald"),
-  gset.methods = c("fisher", "gsva", "fgsea"),
+  gset.methods = c("fisher", "gsva", "hpgsea"),
   custom.geneset = list(gmt = NULL, info = NULL),
   custom_fc = NULL,
   do.cluster = TRUE,
@@ -33,7 +33,7 @@ pgx.computePGX(
 
 \item{gx.methods}{Methods for differential expression analysis at the gene level. Default is c("ttest.welch", "trend.limma", "edger.qlf").}
 
-\item{gset.methods}{Methods for differential analysis at the gene set level. Default is c("fisher", "gsva", "fgsea").}
+\item{gset.methods}{Methods for differential analysis at the gene set level. Default is c("fisher", "gsva", "hpgsea"), where "hpgsea" is the fast pre-ranked GSEA engine that replaces "fgsea". "fgsea" is still accepted as an alias, but its scores and leading-edge output are not reproduced.}
 
 \item{do.cluster}{Logical indicating whether to run sample clustering. Default is TRUE.}
 

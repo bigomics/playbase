@@ -7,7 +7,7 @@
 compute_testGenesets(
   pgx,
   custom.geneset = list(gmt = NULL, info = NULL),
-  test.methods = c("gsva", "camera", "fgsea"),
+  test.methods = c("gsva", "camera", "hpgsea"),
   use.replaid = TRUE,
   remove.outputs = TRUE
 )
@@ -18,8 +18,9 @@ compute_testGenesets(
 \item{custom.geneset}{Custom geneset object.}
 
 \item{test.methods}{Character vector with the methods to use for testing.
-Currently supported: "gsva", "camera", "fgsea". An empty vector skips the
-gene-set testing and returns the object unchanged.}
+Currently supported: "gsva", "camera", "hpgsea". An empty vector skips the
+gene-set testing and returns the object unchanged. "fgsea" is accepted as
+an alias for "hpgsea", the fast pre-ranked GSEA engine that replaces it.}
 
 \item{remove.outputs}{Logical indicating whether to remove large outputs.}
 }

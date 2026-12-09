@@ -5,7 +5,10 @@
 
 #' Fit Contrasts with All Gene Set Enrichment Methods
 #'
-#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
+#' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and hpgsea.
+#'
+#' Pre-ranked GSEA uses "hpgsea", which replaced the former "fgsea" call.
+#' "fgsea" is still accepted as an alias that maps to "hpgsea".
 #'
 #' @param gmt The gene set matrix.
 #' @param X The gene expression matrix.
@@ -15,6 +18,10 @@
 #' @param methods A character vector specifying the gene set enrichment methods to use.
 #'   An empty vector (such as methods = character(0)) runs no tests and returns
 #'   empty gene-set results. NULL or "*" means: all supported methods.
+#'   "fgsea" is accepted as an alias for "hpgsea". Note that this is not a
+#'   like-for-like swap: hpgsea's enrichment score is the area under the
+#'   running-sum curve rather than its maximum deviation, and hpgsea reports
+#'   no leading edge, so the "LEADING GENES" column is not produced.
 #' @param mc.threads The number of threads to use for parallel computing.
 #' @param mc.cores The number of CPU cores to use for parallel computing.
 #' @param batch.correct Logical indicating whether to correct for batch effects.
@@ -33,7 +40,7 @@ gset.fitContrastsWithAllMethods <- function(gmt,
                                             use.replaid = FALSE,
                                             batch.correct = TRUE) {
   ALL.GENESET.METHODS <- c(
-    "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "fgsea"
+    "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "hpgsea"
   )
 
   timings <- c()
@@ -48,6 +55,10 @@ gset.fitContrastsWithAllMethods <- function(gmt,
 
   if (is.null(methods) || (length(methods) > 0 && methods[1] == "*")) {
     methods <- ALL.GENESET.METHODS
+  }
+  if ("fgsea" %in% methods) {
+    message("NOTE: 'fgsea' is replaced by 'hpgsea'. Using 'hpgsea' instead.")
+    methods <- union(setdiff(methods, "fgsea"), "hpgsea")
   }
   methods <- intersect(methods, ALL.GENESET.METHODS)
   message("calculating methods:", paste(methods, collapse = " "))
@@ -325,23 +336,28 @@ gset.fitContrastsWithAllMethods <- function(gmt,
     }
 
     ## fast GSEA
-    if ("fgsea" %in% method) {
+    if ("hpgsea" %in% method) {
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
-      tt <- system.time(
-        output <- fgsea::fgseaSimple(gmt, rnk,
-          nperm = 10000,
-          minSize = 1, maxSize = 9999, nproc = 1
-        ) ## nproc0 fails!!!
-      )
-      timings <- rbind(timings, c("fgsea", tt))
-      output <- as.data.frame(output)
+      tt <- system.time(output <- try(hp.gsea(gmt, rnk, nperm = 10000), silent = TRUE))
+      if (inherits(output, "try-error")) {
+        ## Report the failure as all-NA rows instead of dropping the method,
+        ## so the remaining methods of this run are still usable.
+        cond <- attr(output, "condition")
+        why <- if (inherits(cond, "condition")) conditionMessage(cond) else "unknown error"
+        message("[gset.fitContrastsWithAllMethods] hpgsea failed; reporting all-NA rows: ", why)
+        output <- data.frame(
+          pathway = names(gmt), NES = NA_real_, pval = NA_real_,
+          padj = NA_real_, size = NA_integer_
+        )
+      }
+      timings <- rbind(timings, c("hpgsea", tt))
       output <- output[match(names(gmt), output$pathway), ]
       rownames(output) <- names(gmt)
-      output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
-      colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
-      res[["fgsea"]] <- output
+      output <- output[, c("NES", "pval", "padj", "size")]
+      colnames(output) <- c("score", "p.value", "q.value", "SIZE")
+      res[["hpgsea"]] <- output
     }
 
     res2 <- list(results = res, timings = timings)

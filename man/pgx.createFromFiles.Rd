@@ -11,7 +11,7 @@ pgx.createFromFiles(
   samples.file,
   contrasts.file = NULL,
   gxmethods = "trend.limma,edger.qlf,deseq2.wald",
-  gsetmethods = "fisher,gsva,fgsea",
+  gsetmethods = "fisher,gsva,hpgsea",
   extra = "meta.go,deconv,infer,drugs,wordcloud",
   pgx.dir = "./data",
   libx.dir = "./libx"
@@ -26,7 +26,7 @@ pgx.createFromFiles(
 
 \item{gxmethods}{a string with the gene-level methods to use. The default value is \code{"trend.limma,edger.qlf,deseq2.wald"}}
 
-\item{gsetmethods}{a string with the gene-set methods to use. The default value is \code{"fisher,gsva,fgsea"}}
+\item{gsetmethods}{a string with the gene-set methods to use. The default value is \code{"fisher,gsva,hpgsea"}, where "hpgsea" is the fast pre-ranked GSEA engine that replaces "fgsea". "fgsea" is still accepted as an alias.}
 
 \item{extra}{a string with the extra modules to use. The default value is \code{"meta.go,deconv,infer,drugs,wordcloud"}}
 }

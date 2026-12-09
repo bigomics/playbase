@@ -30,7 +30,11 @@ gset.fitContrastsWithAllMethods(
 
 \item{methods}{A character vector specifying the gene set enrichment methods to use.
 An empty vector (such as methods = character(0)) runs no tests and returns
-empty gene-set results. NULL or "*" means: all supported methods.}
+empty gene-set results. NULL or "*" means: all supported methods.
+"fgsea" is accepted as an alias for "hpgsea". Note that this is not a
+like-for-like swap: hpgsea's enrichment score is the area under the
+running-sum curve rather than its maximum deviation, and hpgsea reports
+no leading edge, so the "LEADING GENES" column is not produced.}
 
 \item{mc.threads}{The number of threads to use for parallel computing.}
 
@@ -42,5 +46,9 @@ empty gene-set results. NULL or "*" means: all supported methods.}
 A list containing the results of the gene set enrichment analyses for each method.
 }
 \description{
-This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
+This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and hpgsea.
+}
+\details{
+Pre-ranked GSEA uses "hpgsea", which replaced the former "fgsea" call.
+"fgsea" is still accepted as an alias that maps to "hpgsea".
 }

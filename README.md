@@ -129,7 +129,7 @@ The geneset methods are as follows:
 - spearman
 - camera
 - fry
-- fgsea
+- hpgsea (pre-ranked GSEA; "fgsea" is still accepted as an alias, but the scores and the leading-edge output differ)
 
 And extra modules are as follows:
 

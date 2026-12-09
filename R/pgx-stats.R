@@ -340,10 +340,11 @@ stats.numsig <- function(X, y, lfc = 1, q = 0.05, set.na = NULL,
     if (gs.method == "rankcor") {
       gsa <- gset.rankcor(cbind(fc0), Matrix::t(gmt), compute.p = TRUE)
       gsa <- data.frame(rho = gsa$rho[, 1], p.value = gsa$p.value[, 1], q.value = gsa$q.value[, 1])
-    } else if (gs.method == "fgsea") {
+    } else if (gs.method == "hpgsea" || gs.method == "fgsea") {
+      if (gs.method == "fgsea") message("NOTE: gs.method 'fgsea' is replaced by 'hpgsea'. Using 'hpgsea' instead.")
       gsets <- mat2gmt(t(gmt))
-      gsa <- fgsea::fgsea(gsets, fc0)
-      gsa <- data.frame(rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj)
+      gsa <- hp.gsea(gsets, fc0, nperm = 10000)
+      gsa <- data.frame(rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj, row.names = gsa$pathway)
     } else {
       stop("unknown geneset method: ", gs.method)
     }

@@ -11,8 +11,9 @@
 #' @param pgx A data object representing multi-omics data.
 #' @param custom.geneset Custom geneset object.
 #' @param test.methods Character vector with the methods to use for testing.
-#'  Currently supported: "gsva", "camera", "fgsea". An empty vector skips the
-#'  gene-set testing and returns the object unchanged.
+#'  Currently supported: "gsva", "camera", "hpgsea". An empty vector skips the
+#'  gene-set testing and returns the object unchanged. "fgsea" is accepted as
+#'  an alias for "hpgsea", the fast pre-ranked GSEA engine that replaces it.
 #' @param remove.outputs Logical indicating whether to remove large outputs.
 #'
 #' @return The updated \code{pgx} object with computed test genesets.
@@ -20,7 +21,7 @@
 #' @export
 compute_testGenesets <- function(pgx,
                                  custom.geneset = list(gmt = NULL, info = NULL),
-                                 test.methods = c("gsva", "camera", "fgsea"),
+                                 test.methods = c("gsva", "camera", "hpgsea"),
                                  use.replaid = TRUE,
                                  remove.outputs = TRUE) {
   if (!"X" %in% names(pgx)) {
@@ -55,7 +56,7 @@ compute_testGenesets <- function(pgx,
 
   ALL.GSET.METHODS <- c(
     "fisher", "ssgsea", "gsva", "spearman", "camera", "fry",
-    "fgsea", "gsea.permPH", "gsea.permGS", "gseaPR"
+    "fgsea", "hpgsea", "gsea.permPH", "gsea.permGS", "gseaPR"
   )
 
   ## convert to gene list
