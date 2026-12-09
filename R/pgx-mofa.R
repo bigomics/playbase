@@ -625,12 +625,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     message("[pgx.add_GMT] WARNING: GSEA returned no results")
     return(NULL)
   }
-  # align results, dropping any geneset that could not be tested
-  pathway <- Reduce(intersect, lapply(gsea, function(x) x$pathway))
-  if (length(pathway) == 0) {
-    message("[pgx.add_GMT] WARNING: no geneset scored in all factors")
-    return(NULL)
-  }
+  # align results on all genesets; a geneset skipped for one factor
+  # (e.g. no ranked gene) is kept with NA in that factor
+  pathway <- names(gmt)
   gsea <- lapply(gsea, function(x) {
     x <- x[match(pathway, x$pathway), , drop = FALSE]
     rownames(x) <- pathway
@@ -643,9 +640,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   }
 
   ## extract rho, pval and qval
-  rho <- sapply(gsea, function(x) x$NES)
-  pval <- sapply(gsea, function(x) x$pval)
-  padj <- sapply(gsea, function(x) x$padj)
+  rho <- sapply(gsea, function(x) as.numeric(x$NES))
+  pval <- sapply(gsea, function(x) as.numeric(x$pval))
+  padj <- sapply(gsea, function(x) as.numeric(x$padj))
   rownames(rho) <- rownames(gsea[[1]])
   rownames(pval) <- rownames(gsea[[1]])
   rownames(padj) <- rownames(gsea[[1]])

@@ -226,7 +226,7 @@ drugs.moaEnrichment <- function(dsea_table, field = c("moa", "target"),
   names(rnk) <- rownames(dsea_table)
 
   res <- suppressWarnings(tryCatch(
-    hpgsea.run(gmt, rnk, nperm = nperm, min_size = 2, max_size = nrow(dsea_table)),
+    hpgsea.run(gmt, rnk, nperm = nperm, min_size = 2),
     error = function(e) NULL
   ))
   if (is.null(res) || !is.data.frame(res) || nrow(res) == 0) return(NULL)

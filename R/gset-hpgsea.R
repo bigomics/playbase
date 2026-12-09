@@ -29,7 +29,8 @@
 #'   and infinite values are dropped before testing.
 #' @param nperm Number of permutations. Default 10000.
 #' @param min_size,max_size Minimum and maximum gene set size (number of
-#'   genes overlapping \code{stats}). Defaults as in fgsea.
+#'   genes overlapping \code{stats}). As in \code{fgsea::fgsea()} the
+#'   defaults keep every gene set with at least two ranked genes.
 #' @param seed Integer seed for the permutations. If NULL, a fresh random
 #'   seed is drawn from the R RNG, so results follow calls to
 #'   \code{set.seed()} (as with fgsea).
@@ -39,8 +40,8 @@
 #'   no gene set could be tested. Rows are named by pathway.
 #'
 #' @noRd
-hpgsea.run <- function(gene_sets, stats, nperm = 10000L, min_size = 15L,
-                       max_size = 500, seed = NULL) {
+hpgsea.run <- function(gene_sets, stats, nperm = 10000L, min_size = 2L,
+                       max_size = Inf, seed = NULL) {
   ## The implementation takes differently named arguments: callers may have
   ## local variables clashing with the shorter names used here.
   return(hpgsea.run_core(
@@ -155,8 +156,8 @@ hpgsea.run_core <- function(gene_sets, stats, nperm, min_size, max_size,
 #'   \code{padj}, \code{ES}, \code{NES} and \code{size}, or \code{NULL}.
 #'
 #' @noRd
-hpgsea.runPos <- function(gene_sets, fc, nperm = 10000L, min_size = 15L,
-                          max_size = 500, seed = NULL) {
+hpgsea.runPos <- function(gene_sets, fc, nperm = 10000L, min_size = 2L,
+                          max_size = Inf, seed = NULL) {
   genes <- names(fc)
   up <- unlist(lapply(fc, function(f) max(f, 0)))
   dn <- unlist(lapply(fc, function(f) max(-f, 0)))
