@@ -37,7 +37,7 @@ jobs:
           llm_use_anthropic: 'false'
           llm_extra_body: '{}'
           sticky_summary: 'true'
-          incremental: 'false'
+          incremental: 'true'
           # Noise control: only high/critical stay inline; medium+low and
           # style/doc findings go to the sticky summary (fail-open, never dropped).
           route_severity_below: 'medium'
