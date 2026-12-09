@@ -353,10 +353,20 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       tt <- system.time(output <- try(hp.gsea(gmt, rnk, nperm = 10000), silent = TRUE))
       if (inherits(output, "try-error")) {
         ## Report the failure as all-NA rows instead of dropping the method,
-        ## so the remaining methods of this run are still usable.
+        ## so the remaining methods of this run are still usable. A warning,
+        ## not a message: the run continues, but hpgsea contributes no
+        ## evidence for this contrast. The meta-analysis below takes the max
+        ## p/q across methods with na.rm = TRUE, so an all-NA hpgsea column is
+        ## silently skipped there -- the combined score simply loses hpgsea
+        ## rather than reporting that the engine did not run.
         cond <- attr(output, "condition")
         why <- if (inherits(cond, "condition")) conditionMessage(cond) else "unknown error"
-        message("[gset.fitContrastsWithAllMethods] hpgsea failed; reporting all-NA rows: ", why)
+        warning(
+          "[gset.fitContrastsWithAllMethods] hpgsea failed for contrast '",
+          colnames(contr.matrix)[k], "'; reporting all-NA rows, so hpgsea ",
+          "contributes no evidence to this contrast's meta-analysis: ", why,
+          call. = FALSE
+        )
         output <- data.frame(
           pathway = names(gmt), NES = NA_real_, pval = NA_real_,
           padj = NA_real_, size = NA_integer_

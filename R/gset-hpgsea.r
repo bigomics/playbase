@@ -89,7 +89,13 @@ hp.gsea <- function(pathways,
   } else if (!is.list(pathways)) {
     stop("[hp.gsea] FATAL : 'pathways' must be a list of gene sets or a geneset matrix")
   }
-  pathways <- lapply(pathways, as.character)
+  ## Drop NA members while coercing: as.character(NA) would otherwise become
+  ## the literal string "NA" and be treated as a real gene identifier, which
+  ## inflates the set size and can match nothing meaningful.
+  pathways <- lapply(pathways, function(g) {
+    g <- as.character(g)
+    g[!is.na(g)]
+  })
   ## Callers match results back to gene sets by name. Without names the
   ## lookup silently misses every set and returns all-NA rows, so fail here
   ## instead. mat2gmt() names a matrix from colnames(mat), so an unnamed
