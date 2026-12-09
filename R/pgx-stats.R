@@ -343,11 +343,21 @@ stats.numsig <- function(X, y, lfc = 1, q = 0.05, set.na = NULL,
     } else if (gs.method == "fgsea") {
       gsets <- mat2gmt(t(gmt))
       gsa <- hpgsea.run(gsets, fc0, nperm = 10000)
-      if (is.null(gsa) || nrow(gsa) == 0) stop("GSEA returned no results")
-      gsa <- data.frame(
-        rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj,
-        row.names = gsa$pathway
-      )
+      ## A contrast without enough ranked genes (or a failed engine call)
+      ## has no gene-set result. Report that as no significant gene sets
+      ## rather than aborting the whole batch evaluation that calls this.
+      if (is.null(gsa) || nrow(gsa) == 0) {
+        message("[stats.numsig] no gene-set result for this contrast")
+        gsa <- data.frame(
+          rho = NA_real_, p.value = NA_real_, q.value = NA_real_,
+          row.names = "none"
+        )
+      } else {
+        gsa <- data.frame(
+          rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj,
+          row.names = gsa$pathway
+        )
+      }
     } else {
       stop("unknown geneset method: ", gs.method)
     }

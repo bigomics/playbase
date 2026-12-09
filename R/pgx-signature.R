@@ -87,6 +87,16 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
       nperm = 9999
     )
 
+    ## a contrast without a GSEA result keeps its place with an NA score
+    ## instead of disappearing from the list of contrasts
+    if (is.null(res)) {
+      res <- data.frame(
+        pathway = NA_character_, NES = NA_real_, padj = NA_real_,
+        size = NA_integer_, tau = NA_real_, rho = NA_real_,
+        R2 = NA_real_, odd.ratio = NA_real_, overlap = NA_real_,
+        score = NA_real_
+      )
+    }
     scores[[ct]] <- res
   }
   if (is.null(names(scores))) names(scores) <- contrasts

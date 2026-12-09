@@ -196,7 +196,7 @@ Remotes:
     EPIC=url::https://github.com/GfellerLab/EPIC/archive/HEAD.zip,
     SuperCell=url::https://github.com/GfellerLab/SuperCell/archive/HEAD.zip,
     NNLM=url::https://github.com/linxihui/NNLM/archive/HEAD.zip,
-    azimuth=url::https://github.com/satijalab/azimuth/archive/refs/heads/master.zip,
+    Azimuth=url::https://github.com/satijalab/azimuth/archive/refs/heads/master.zip,
     RefMet=url::https://github.com/metabolomicsworkbench/RefMet/archive/refs/tags/v2.zip,
     grimon=github::https://github.com/mkanai/grimon,
     rliger=url::https://github.com/welch-lab/liger/archive/refs/tags/v2.1.0.zip,

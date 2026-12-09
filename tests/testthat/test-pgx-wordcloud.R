@@ -17,7 +17,8 @@ mock_pgx_one_word <- function() {
 }
 
 test_that("pgx.calculateWordCloud survives a single surviving word", {
-  skip_if_not_installed("fgsea")
+  ## the word sets are scored with the hpgsea engine, no longer with fgsea
+  skip_if_not_installed("hpgsea")
   skip_if_not_installed("Rtsne")
   skip_if_not_installed("uwot")
 
