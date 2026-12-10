@@ -90,7 +90,7 @@ scan_packages <- function(path='R') {
   ## dependency in Imports: as well, otherwise write_description.R drops it
   ## and R CMD check flags the undeclared import.
   both.remotes.url <- c(
-    "grimon" = "github::https://github.com/mkanai/grimon",
+    "grimon" = github_url("mkanai/grimon"),
     "hpgsea" = github_url("pnnl/hpgsea"),
     "metaLINCS" = github_url("bigomics/metaLINCS"),
     "NPM" = github_url("bigomics/NPM")
