@@ -117,3 +117,14 @@ releases called out).
   for `r-service`. When replacing a library, engine, or default that produces
   user-visible numbers or columns, state in the PR what must stay identical and
   confirm each item; flag anything not comparable with previous releases.
+- **Commit messages.** Conventional style: `type: imperative title` under 72
+  characters (types: `fix`, `feat`, `refactor`, `test`, `docs`, `chore`,
+  `perf`, `infra`); body at most 3 bullets, and only when the "why" is not
+  obvious from the title. Never stage local tooling config
+  (`.agents/settings.local.json`) or plaintext `*.env` files.
+- **Branch and worktree hygiene.** A branch exists to land one PR. When that
+  PR is merged, closed, or abandoned, delete the branch and remove its
+  worktree with `git worktree remove <path>` — never raw `rm`, which leaves
+  Git metadata behind. Run `git worktree prune` periodically to drop stale
+  registrations; never delete an active or dirty worktree just to reclaim
+  space.
