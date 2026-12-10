@@ -24,8 +24,9 @@
 #'   hpgsea requires at least 2; smaller sets are reported as untested.
 #' @param max_size Maximum gene set size (hpgsea default: unlimited).
 #' @param scoreType One of \code{"std"} (weighted, two-sided; the fgsea
-#'   default), \code{"pos"} (weighted, one-sided, positive enrichment only)
-#'   or \code{"neg"} (weighted, one-sided, negative enrichment only).
+#'   default), \code{"pos"} (weighted, one-sided, positive enrichment only;
+#'   ES and NES are reported positive) or \code{"neg"} (one-sided, negative
+#'   enrichment only; ES and NES are reported negative).
 #' @param seed Optional integer seed. Results (NES and p-values) are
 #'   otherwise random between runs, as with fgsea.
 #' @param sort Sort rows by ascending p-value. \code{FALSE} keeps the gene
@@ -49,13 +50,15 @@
 #'   are recomputed by \code{.hpgsea_leading_edge()} with the classic GSEA
 #'   rule over the genes ordered by descending \code{stats}.
 #'
+#'   The engine calls \code{hpgsea()} unqualified; it is bound into the
+#'   package namespace at load time (see \code{.onLoad} in \code{R/zzz.R}).
+#'
 #'   The ES and NES are hpgsea scores: the area under the running sum and its
 #'   permutation normalization. The sign still tells up (positive) from down
 #'   (negative) enrichment, and the p/q-values keep their meaning, but the
 #'   ES/NES are not on the fgsea scale and are not comparable with older
 #'   results.
 #'
-#' @importFrom hpgsea hpgsea
 #' @noRd
 .hpgsea_engine <- function(gene_sets, stats,
                            nperm = 10000,
@@ -118,9 +121,10 @@
   if (length(tested) > 0) {
     alternative <- c(std = "two.sided", pos = "greater", neg = "less")[[scoreType]]
     res <- try(
-      ## qualified: the function also has to work when sourced outside the
-      ## package namespace (the NAMESPACE import provides it at build time)
-      hpgsea::hpgsea(
+      ## unqualified call: this is the form the DESCRIPTION dependency
+      ## scanner (dev/functions.R -> renv) detects. The package namespace
+      ## import is added explicitly at load time (see .onLoad in R/zzz.R)
+      hpgsea(
         stats = stats,
         gene_sets = gene_sets[tested],
         nperm = as.integer(nperm),
@@ -156,11 +160,18 @@
     out$padj[ii] <- res$adj_p_value
     out$size[ii] <- res$set_size
   }
-  ## hpgsea orientates the one-sided tests itself (and normalizes by the
-  ## negation of the ES); keep the fgsea convention: positive ES and NES
-  ## for "pos", negative for "neg".
-  if (scoreType == "pos") out$ES <- abs(out$ES)
-  if (scoreType == "neg") out$NES <- -abs(out$NES)
+  ## hpgsea tests the one-sided alternatives itself (greater for "pos", less
+  ## for "neg") but still reports the ES of the data. Keep the fgsea
+  ## convention that every score has the sign of the test: positive ES and
+  ## NES for "pos", negative ES and NES for "neg".
+  if (scoreType == "pos") {
+    out$ES <- abs(out$ES)
+    out$NES <- abs(out$NES)
+  }
+  if (scoreType == "neg") {
+    out$ES <- -abs(out$ES)
+    out$NES <- -abs(out$NES)
+  }
 
   if (leading_edge != FALSE && nrow(out) > 0) {
     le <- if (identical(leading_edge, "unweighted")) {

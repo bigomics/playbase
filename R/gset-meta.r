@@ -334,9 +334,11 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
       tt <- system.time(
+        ## hpgsea tests sets of at least 2 ranked genes; smaller sets
+        ## keep their (untested) row
         output <- .hpgsea_engine(gmt, rnk,
           nperm = 10000,
-          min_size = 1, max_size = 9999,
+          max_size = 9999,
           leading_edge = TRUE
         )
       )

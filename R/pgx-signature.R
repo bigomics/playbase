@@ -87,6 +87,8 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
       nperm = 9999
     )
 
+    ## no testable signature for this contrast: keep the entry (as NULL) so
+    ## that `scores` stays aligned with `contrasts` below
     scores[[ct]] <- res
   }
   if (is.null(names(scores))) names(scores) <- contrasts

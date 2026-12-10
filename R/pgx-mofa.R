@@ -617,19 +617,18 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
+    ## zero-row (no testable set) keeps the engine's schema
     enr <- .hpgsea_engine(gmt, stats = w, leading_edge = TRUE)
-    if (nrow(enr) == 0) {
-      ## no gene set has 2+ genes in this factor's ranking
-      enr <- data.frame(
-        pathway = character(0), NES = numeric(0), pval = numeric(0),
-        padj = numeric(0), size = integer(0), leadingEdge = list()
-      )
-    }
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
   }
-  # align results
-  gsea <- lapply(gsea, function(x) x[rownames(gsea[[1]]), ])
+  # align results: use the gene sets of topGMT, not gsea[[1]], which is empty
+  # when the first factor has no testable set
+  gsea <- lapply(gsea, function(x) {
+    x <- x[match(rownames(topGMT), x$pathway), , drop = FALSE]
+    rownames(x) <- rownames(topGMT)
+    x
+  })
 
   ## make table
   dtype <- sub(":.*", "", rownames(topGMT))
@@ -640,6 +639,8 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     gsea[[i]]$size <- sizes
     gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size", "leadingEdge")]
     gsea[[i]] <- data.frame(lapply(gsea[[i]], as.matrix), check.names = FALSE)
+    ## lapply above also drops the rownames: restore the gene-set names
+    rownames(gsea[[i]]) <- rownames(topGMT)
   }
 
   ## extract rho, pval and qval
