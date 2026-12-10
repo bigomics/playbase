@@ -52,17 +52,15 @@ gset.hpgsea.enrich <- function(stats,
   if (!is.list(gene_sets) || length(gene_sets) == 0) {
     return(gset.hpgsea.empty())
   }
-  gene_sets <- lapply(gene_sets, function(g) {
-    g <- as.character(g)
-    g <- g[!is.na(g) & nzchar(g)]
-    g
-  })
-  ## hpgsea rejects empty sets; drop them (they are padded back by the
-  ## callers with NA statistics, as fgsea did)
-  gene_sets <- gene_sets[lengths(gene_sets) > 0]
-  if (length(gene_sets) == 0) {
+  inp <- gset.hpgsea.inputs(gene_sets, stats)
+  stats <- inp$stats
+  gene_sets <- inp$gene_sets
+  ## hpgsea rejects empty sets: they are not tested and keep their NA row
+  empty <- lengths(gene_sets) == 0
+  if (all(empty)) {
     return(gset.hpgsea.empty())
   }
+
   ## unmatched input sets (by name, like the caller) are padded with NA
   provided <- names(gene_sets)
   if (is.null(provided)) provided <- rep("", length(gene_sets))
@@ -75,7 +73,7 @@ gset.hpgsea.enrich <- function(stats,
   ## accepts it; an integer seed still makes a run reproducible where it does
   args <- list(
     stats = stats,
-    gene_sets = gene_sets,
+    gene_sets = gene_sets[!empty],
     alpha = 1,
     nperm = as.integer(nperm),
     min_size = max(2L, as.integer(minSize)),
@@ -219,12 +217,12 @@ gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
     alternative = alternative
   )
   out$size <- gset.hpgsea.sizes(input$gene_sets, input$stats)
-  ## logical row selection (never integer indices: an empty selection must
-  ## keep the columns)
+  ## the rows are still in input order here: name them, then subset by a
+  ## logical vector (an empty selection must keep the columns)
+  out$set <- sets0
   if (!isTRUE(pad)) {
     out <- out[!is.na(out$p_value), , drop = FALSE]
   }
-  out$set <- sets0
   if (isTRUE(fgsea.scale)) out$NES <- gset.hpgsea.nes_fgsea_scale(out)
   if (isTRUE(add_leadingEdge)) out$leadingEdge <- list(NULL)[rep(1L, nrow(out))]
   ## row names: the set names, made unique (duplicates are allowed)

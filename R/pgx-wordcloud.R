@@ -139,7 +139,8 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
-  res <- engine.gsea(rms.FC, gmt, nperm = 1000)
+  rms.FC <- stats::setNames(rms.FC, rownames(S))
+  res <- engine.gsea(rms.FC, gmt, nperm = 2500)
   colnames(res)[1] <- "word"
 
   ## --------- only significant and positive
@@ -255,7 +256,7 @@ word.gsea <- function(terms) {
   rnk <- length(terms):1
   names(rnk) <- terms
   input <- gset.hpgsea.inputs(word.gmt, rnk)
-  res <- gset.hpgsea.as_fgsea(gset.hpgsea.enrich(input$stats, input$gene_sets, nperm = 1000))
+  res <- gset.hpgsea.as_fgsea(gset.hpgsea.enrich(input$stats, input$gene_sets, nperm = 2500))
   res <- res[order(res$pval), ]
   head(res)
 }

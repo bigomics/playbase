@@ -619,7 +619,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    enr <- suppressWarnings(gset.hpgsea.test(w, gmt, nperm = 1000))
+    ## nperm as fgsea's 1e6 always did: BH-adjusting thousands of sets
+    ## needs more than a few hundred permutations to resolve q < 0.05
+    enr <- suppressWarnings(gset.hpgsea.test(w, gmt, nperm = 10000))
     gsea[[k]] <- enr
   }
   # align results, in the set order of the first factor
@@ -646,6 +648,7 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
       pval = as.numeric(gsea[[i]]$p_value),
       padj = as.numeric(gsea[[i]]$adj_p_value),
       size = as.integer(sizes),
+      row.names = sets0,
       stringsAsFactors = FALSE
     )
   }
