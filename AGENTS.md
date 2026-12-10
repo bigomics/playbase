@@ -86,6 +86,20 @@ Write the outcome in the PR description: what changed, the checks actually run,
 and what must stay identical (with anything not comparable to previous
 releases called out).
 
+## Review loop termination & verdict
+
+The automated review loop ends when the 3-round cap is hit or the findings
+converge (no new actionable findings). At that point a single final verdict
+comment must be posted on the PR, one line per review finding:
+
+- ✅ resolved — fixed, or the decline is upheld (finding wrong / by design)
+- ⚠️ unresolved — disputed, or needs human eyes
+- ❌ real bug — finding stands, not fixed
+
+Format: icon + `file:line` + one-sentence reason. No new findings after it.
+The verdict is posted by a neutral reviewer, not the PR author, so the
+✅/❌ calls are not self-graded.
+
 ## BigOmics Invariants
 
 - playbase is the R back-end library for OmicsPlayground. The `pgx` object is
