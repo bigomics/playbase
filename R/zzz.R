@@ -15,7 +15,9 @@
   ## needs it. Binding it here (a no-op when an import/importFrom already
   ## provides it) keeps the package working with or without that entry.
   ns <- topenv(environment())
-  if (!exists("hpgsea", envir = ns, inherits = FALSE) &&
+  ## inherits = TRUE: an importFrom binding lives in the imports environment,
+  ## a parent of the namespace, and already provides the function
+  if (!exists("hpgsea", envir = ns) &&
       requireNamespace("hpgsea", quietly = TRUE)) {
     assign("hpgsea", get("hpgsea", envir = asNamespace("hpgsea")), envir = ns)
   }

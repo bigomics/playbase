@@ -95,7 +95,9 @@ scan_packages <- function(path='R') {
     "metaLINCS" = github_url("bigomics/metaLINCS"),
     "NPM" = github_url("bigomics/NPM")
   )
+  ## the DESCRIPTION Remotes: file formats are kept as before
   remotes.url[names(both.remotes.url)] <- both.remotes.url
+  both.remotes.url["grimon"] <- remotes.url["grimon"]
 
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
   import.only <- setdiff(names(pkg.remotes), names(both.remotes.url))
@@ -103,7 +105,10 @@ scan_packages <- function(path='R') {
 
   pkg.installed <- installed.packages()[,'Package']
   pkg.missing <- setdiff( c(pkg.imports,names(pkg.remotes)), pkg.installed)
-  missing.imports <- setdiff(pkg.imports, pkg.installed)
+  ## the "both" packages are installed from their URL (missing.remotes);
+  ## installing them as imports would first try CRAN/Bioconductor, where
+  ## grimon/metaLINCS/NPM do not exist
+  missing.imports <- setdiff(pkg.imports, c(pkg.installed, names(both.remotes.url)))
   missing.remotes <- pkg.remotes[!(names(pkg.remotes) %in% pkg.installed)]
   missing.remotes <- c(missing.remotes, force.remotes.url)
   

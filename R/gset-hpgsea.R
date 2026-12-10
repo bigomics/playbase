@@ -60,6 +60,7 @@
 #'   ES/NES are not on the fgsea scale and are not comparable with older
 #'   results.
 #'
+#' @importFrom hpgsea hpgsea
 #' @noRd
 .hpgsea_engine <- function(gene_sets, stats,
                            nperm = 10000,
@@ -247,7 +248,10 @@
     run <- seq_len(m) * abs(stats)[pos] / sum(abs(stats)[pos]) -
       (pos - seq_len(m)) / (n - m)
     run <- run * sign(NES[k])
-    extreme <- which.max(run)
+    ## positive enrichment: the LAST of the tied maxima, as fgsea's
+    ## which.max() on the sign-oriented classic sum; negative enrichment
+    ## (run negated): the FIRST of the tied minima
+    extreme <- if (NES[k] > 0) max(which(run == max(run))) else which.max(run)
     out[[k]] <- if (NES[k] > 0) genes[pos[pos <= pos[extreme]]] else genes[pos[pos >= pos[extreme]]]
   }
   out
