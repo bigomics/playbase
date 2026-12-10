@@ -47,7 +47,6 @@ Imports:
     edgeR,
     fastcluster,
     FNN,
-    hpgsea,
     GenomicRanges,
     GEOquery,
     GGally,
