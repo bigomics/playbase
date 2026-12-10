@@ -342,7 +342,9 @@ stats.numsig <- function(X, y, lfc = 1, q = 0.05, set.na = NULL,
       gsa <- data.frame(rho = gsa$rho[, 1], p.value = gsa$p.value[, 1], q.value = gsa$q.value[, 1])
     } else if (gs.method == "fgsea") {
       gsets <- mat2gmt(t(gmt))
-      ## permutation count of the previous fgsea default
+      ## hpgsea p-values are permutation-based (fgsea::fgsea() used its
+      ## exact multilevel test here, so p is coarser than before); 1000
+      ## permutations keep the cost of this per-dataset call low
       gsa <- .hpgsea_engine(gsets, fc0, nperm = 1000)
       gsa <- data.frame(rho = gsa$NES, p.value = gsa$pval, q.value = gsa$padj,
         row.names = make.unique(as.character(gsa$pathway)))
