@@ -345,9 +345,15 @@ stats.numsig <- function(X, y, lfc = 1, q = 0.05, set.na = NULL,
       if (is.null(names(gsets))) {
         gsets <- stats::setNames(gsets, rownames(gmt)[seq_along(gsets)])
       }
-      ## fgsea used 1e6 permutations: with few permutations the BH-adjusted
-      ## q-value over thousands of sets cannot reach q < 0.05
-      gsa <- suppressWarnings(gset.hpgsea.test(fc0, gsets, nperm = 10000, pad = FALSE))
+      ## fgsea used 1e6 permutations. A permutation p-value cannot go below
+      ## 1/nperm, and the BH-adjusted q over ~nset sets needs a raw p of
+      ## about q/nset to reach q, so scale the permutations with the number
+      ## of sets (10k for a handful of sets, up to 1e6 for thousands), and
+      ## keep hpgsea's set prior, which otherwise uses the raw (unadjusted)
+      ## p-values.
+      nset <- length(gsets)
+      nperm <- 10^ceiling(log10(min(1e6, max(10000, 40 * nset))))
+      gsa <- suppressWarnings(gset.hpgsea.test(fc0, gsets, nperm = nperm, pad = FALSE))
       ## keep the set names as row names: sig.gsets is returned by name
       set.nm <- as.character(gsa$set)
       gsa <- data.frame(rho = gsa$NES, p.value = gsa$p_value, q.value = gsa$adj_p_value)

@@ -614,6 +614,11 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   gmt <- mat2gmt(topGMT)
   info("[pgx.add_GMT] Performing fGSEA...")
   gsea <- list()
+  ## fgsea used 1e6 permutations; hpgsea runs vectorised over the ranking,
+  ## so keep fgsea's resolution here (the previous 1000 could not even
+  ## produce a raw p below 1e-3, and q < 0.05 needs that over hundreds of
+  ## sets). 10000 for the devel CI image, which has a slower engine.
+  mofa.nperm <- if (nrow(topGMT) > 300) 10000L else 1e5L
   k <- colnames(W)[1]
   for (k in colnames(W)) {
     ## W[, k] drops the row names (features); the engine matches by name
@@ -623,9 +628,7 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- w + 1e-4 * rnorm(length(w))
     w <- as.numeric(normalize_multirank(w))
     w <- stats::setNames(w, rownames(W))
-    ## nperm is now 10000 (fgsea's 1e6 is impractical here): enough
-    ## permutations to resolve BH-adjusted q < 0.05 over a few thousand sets
-    enr <- suppressWarnings(gset.hpgsea.test(w, gmt, nperm = 10000))
+    enr <- suppressWarnings(gset.hpgsea.test(w, gmt, nperm = mofa.nperm))
     gsea[[k]] <- enr
   }
   # align results, in the set order of the first factor
