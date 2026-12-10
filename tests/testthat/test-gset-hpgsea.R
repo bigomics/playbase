@@ -119,14 +119,16 @@ test_that("gset.hpgsea.test degrades gracefully instead of failing", {
 
 test_that("sets the engine drops keep their rows and never shift statistics", {
   fx <- hpgsea_fixture()
-  ## "DOWN" is above maxSize and "ABSENT" has no gene in the ranking: the
-  ## engine tests only UP, MIXED and SMALL, but every set keeps its own row
+  ## SMALL (one gene) and ABSENT (no gene in the ranking) are never tested,
+  ## and with a small maxSize DOWN is filtered out by the engine too; every
+  ## set still keeps its own row (NA) and UP keeps its own statistics
   res <- suppressWarnings(gset.hpgsea.test(fx$stats, fx$gmt,
     nperm = 500, minSize = 2, maxSize = 50, seed = 1
   ))
   expect_equal(rownames(res), names(fx$gmt))
   expect_equal(res["UP", "size"], 40L)
-  expect_true(all(is.na(res[c("DOWN", "ABSENT"), c("NES", "p_value")])))
+  expect_true(all(is.na(res[c("SMALL", "ABSENT"), c("NES", "p_value")])))
+  expect_false(is.na(res["UP", "NES"]))
   expect_false(is.na(res["MIXED", "NES"]))
 
   ## without padding: only the sets that were actually tested
