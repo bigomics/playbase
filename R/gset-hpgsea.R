@@ -42,9 +42,10 @@
 #'   \code{pval}, \code{padj}, \code{ES}, \code{NES}, \code{size} and, unless
 #'   \code{leading_edge = FALSE}, a list column \code{leadingEdge}. Gene sets
 #'   with fewer than \code{min_size} ranked members (hpgsea cannot test them)
-#'   are returned with \code{size}, \code{ES}, \code{NES}, \code{pval} and
-#'   \code{padj} set to \code{NA} and an empty leading edge. If no gene set
-#'   can be tested, a zero-row table is returned.
+#'   are returned with \code{ES}, \code{NES}, \code{pval} and \code{padj}
+#'   set to \code{NA} (their \code{size}, the number of ranked members, is
+#'   still reported) and an empty leading edge. If no gene set can be tested,
+#'   a zero-row table is returned.
 #'
 #' @details hpgsea does not return leading-edge genes. When requested they
 #'   are recomputed by \code{.hpgsea_leading_edge()} with the classic GSEA
@@ -79,7 +80,12 @@
     out
   }
 
-  if (!is.list(gene_sets) || length(gene_sets) == 0) return(empty_out())
+  ## a genes x gene-sets matrix is the usual mix-up: fail loudly instead of
+  ## returning nothing
+  if (!is.list(gene_sets)) {
+    stop(".hpgsea_engine: gene_sets must be a named list of gene vectors")
+  }
+  if (length(gene_sets) == 0) return(empty_out())
   if (is.null(names(gene_sets))) {
     stop(".hpgsea_engine: gene_sets must be a named list")
   }

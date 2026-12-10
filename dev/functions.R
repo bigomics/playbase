@@ -75,13 +75,9 @@ scan_packages <- function(path='R') {
   add_github("linxihui/NNLM")
   add_github("Coolgenome/iTALK")
   add_github("wt2015-github/FastGGM")
-  add_github("JohnCoene/bsutils")
-  add_github("Bioconductor/BiocFileCache")
-  add_github('cole-trapnell-lab/monocle3')
-  add_github('bartongroup/Proteus')
-  add_github('cran/riverplot')
-  add_github('Ironholds/rgeolocate')
-  add_github('pnnl/hpgsea')
+  ## (bsutils, BiocFileCache, monocle3, Proteus, riverplot and rgeolocate
+  ## are now on CRAN/Bioconductor; see both.remotes.url for GitHub packages
+  ## that are also imported)
 
   ## Not add_github(): that derives the package name from the repo name, and
   ## here the two differ deliberately - R package names cannot contain '-'.
@@ -89,8 +85,21 @@ scan_packages <- function(path='R') {
   ## BiocManager::install() a package that exists on neither CRAN nor Bioc.
   remotes.url["playbase.epigenetics"] <- github_url("bigomics/playbase-epigenetics")
 
+  ## Some packages are both Imports: and Remotes: (installed from GitHub,
+  ## but also linked with importFrom()/:: in the code): for those keep the
+  ## dependency in Imports: as well, otherwise write_description.R drops it
+  ## and R CMD check flags the undeclared import.
+  both.remotes.url <- c(
+    "grimon" = "github::https://github.com/mkanai/grimon",
+    "hpgsea" = github_url("pnnl/hpgsea"),
+    "metaLINCS" = github_url("bigomics/metaLINCS"),
+    "NPM" = github_url("bigomics/NPM")
+  )
+  remotes.url[names(both.remotes.url)] <- both.remotes.url
+
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
-  pkg.imports <- setdiff(pkg.used, names(pkg.remotes))
+  import.only <- setdiff(names(pkg.remotes), names(both.remotes.url))
+  pkg.imports <- setdiff(pkg.used, import.only)
 
   pkg.installed <- installed.packages()[,'Package']
   pkg.missing <- setdiff( c(pkg.imports,names(pkg.remotes)), pkg.installed)
@@ -98,8 +107,11 @@ scan_packages <- function(path='R') {
   missing.remotes <- pkg.remotes[!(names(pkg.remotes) %in% pkg.installed)]
   missing.remotes <- c(missing.remotes, force.remotes.url)
   
+  ## Imports: and Remotes: together: every package in pkg.imports is
+  ## imported by the code, the ones with a URL are also installed from it
   list(
     used = pkg.used,
+    both = intersect(names(pkg.remotes), pkg.imports),
     installed = pkg.installed,
     missing = pkg.missing,
     imports = pkg.imports,
