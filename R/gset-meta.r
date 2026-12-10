@@ -7,6 +7,10 @@
 #'
 #' This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
 #'
+#' The \code{fgsea} method keeps its name, result slot and result
+#' columns for compatibility but runs on the faster hpGSEA engine;
+#' ES/NES scores are therefore not comparable with older releases.
+#'
 #' @param gmt The gene set matrix.
 #' @param X The gene expression matrix.
 #' @param G The gene annotation matrix.
@@ -324,19 +328,19 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       res[["fry"]] <- output
     }
 
-    ## fast GSEA
+    ## fast GSEA (hpGSEA engine, method name and output kept as "fgsea")
     if ("fgsea" %in% method) {
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
       tt <- system.time(
-        output <- fgsea::fgseaSimple(gmt, rnk,
+        output <- .hpgsea_engine(gmt, rnk,
           nperm = 10000,
-          minSize = 1, maxSize = 9999, nproc = 1
-        ) ## nproc0 fails!!!
+          min_size = 1, max_size = 9999,
+          leading_edge = TRUE
+        )
       )
       timings <- rbind(timings, c("fgsea", tt))
-      output <- as.data.frame(output)
       output <- output[match(names(gmt), output$pathway), ]
       rownames(output) <- names(gmt)
       output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]

@@ -44,3 +44,8 @@ A list containing the results of the gene set enrichment analyses for each metho
 \description{
 This function fits contrasts using multiple gene set enrichment methods, such as fisher, ssgsea, gsva, spearman, camera, fry, gsea.permPH, gsea.permGS, gseaPR, and fgsea.
 }
+\details{
+The \code{fgsea} method keeps its name, result slot and result
+columns for compatibility but runs on the faster hpGSEA engine;
+ES/NES scores are therefore not comparable with older releases.
+}

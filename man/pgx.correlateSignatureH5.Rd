@@ -15,7 +15,7 @@ pgx.correlateSignatureH5(fc, h5.file, nsig = 100, ntop = 200, nperm = 10000)
 
 \item{ntop:}{number of top signatures (in abs(rho)) to report}
 
-\item{nperm:}{number of permuations for fGSEA}
+\item{nperm:}{number of permutations for the GSEA test}
 }
 \description{
 pgx.correlateSignatureH5 computes correlation and gene set enrichment between a

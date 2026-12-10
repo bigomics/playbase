@@ -112,11 +112,10 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
 #' @param h5.file: HDF5 file of reference expression signatures
 #' @param nsig:    number of significant genes
 #' @param ntop:    number of top signatures (in abs(rho)) to report
-#' @param nperm:   number of permuations for fGSEA
+#' @param nperm:   number of permutations for the GSEA test
 #'
 #' @export
 pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm = 10000) {
-  bpparam <- BiocParallel::MulticoreParam(2)
 
   if (is.null(names(fc))) stop("fc must have names")
   ## mouse... mouse...
@@ -143,18 +142,21 @@ pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm 
   colnames(sig100.dn) <- cn[sel.idx]
 
   ## ------------------------------------------------------------
-  ## Test signatures using fGSEA (this is pretty fast. amazing.)
+  ## Test signatures using GSEA (hpGSEA engine)
   ## ------------------------------------------------------------
   ## combine up/down into one (unsigned GSEA test)
   system.time({
     gmt <- rbind(sig100.up, sig100.dn)
     gmt <- unlist(apply(gmt, 2, list), recursive = FALSE)
     names(gmt) <- colnames(sig100.up)
-    res <- fgsea::fgseaSimple(gmt, abs(fc), nperm = nperm, scoreType = "pos", BPPARAM = bpparam)
+    res <- .hpgsea_engine(gmt, abs(fc), nperm = nperm, scoreType = "pos")
   })
+  if (nrow(res) == 0 || all(is.na(res$NES))) {
+    cat("[pgx.correlateSignatureH5] ERROR: no signature can be tested with GSEA\n")
+    return(NULL)
+  }
 
   res$ES <- NULL
-  res$leadingEdge <- NULL
   res$pval <- NULL
 
   ## --------------------------------------------------
@@ -468,7 +470,7 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
   rhdf5::h5write(names(gmt), h5.file, "enrichment/genesets")
 
   if ("gsea" %in% methods) {
-    cat("[pgx.addEnrichmentSignaturesH5] starting fGSEA for", length(gmt), "gene sets...")
+    cat("[pgx.addEnrichmentSignaturesH5] starting GSEA for", length(gmt), "gene sets...")
     i <- 1
     F1 <- lapply(colnames(X), function(i) {
       xi <- X[, i]
@@ -476,13 +478,14 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))
       suppressMessages(suppressWarnings(
-        res1 <- fgsea::fgseaSimple(gmt, xi, nperm = 10000, nproc = 1)
+        res1 <- .hpgsea_engine(gmt, xi, nperm = 10000)
       ))
       r <- res1$NES
       names(r) <- res1$pathway
       r
     })
     F1 <- do.call(cbind, F1)
+    ## untested sets (fewer than two genes in this sample) have no NES
     F1 <- F1[match(names(gmt), rownames(F1)), , drop = FALSE]
     F1[is.na(F1)] <- 0
     colnames(F1) <- colnames(X)

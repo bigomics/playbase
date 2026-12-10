@@ -598,27 +598,33 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   normW[is.na(normW)] <- mean(normW, na.rm = TRUE)
 
   ## Perform geneset enrichment with fast rank-correlation. We could
-  ## do with fGSEA instead but it is much slower.
+  ## do with GSEA instead but it is much slower.
   info("[pgx.add_GMT] Performing rankcor")
   gse <- gset.rankcor(normW, GMT1, compute.p = TRUE)
 
-  # Select top genesets by ranking each factor to accelerate fGSEA
+  # Select top genesets by ranking each factor to accelerate GSEA
   topsel <- apply(abs(gse$rho), 2, function(r) head(order(-r), ntop))
   topsel <- head(unique(as.vector(t(topsel))), ntop)
   topsets <- rownames(gse$rho)[topsel]
 
-  ## compute fGSEA. This could be replaced by faster implementation
+  ## compute GSEA with the hpGSEA engine
   topGMT <- GMT1[, topsets]
   gmt <- mat2gmt(topGMT)
-  info("[pgx.add_GMT] Performing fGSEA...")
+  info("[pgx.add_GMT] Performing GSEA...")
   gsea <- list()
   k <- colnames(W)[1]
   for (k in colnames(W)) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    enr <- fgsea::fgsea(gmt, stats = w)
-    enr <- data.frame(enr)
+    enr <- .hpgsea_engine(gmt, stats = w, leading_edge = TRUE)
+    if (nrow(enr) == 0) {
+      ## no gene set has 2+ genes in this factor's ranking
+      enr <- data.frame(
+        pathway = character(0), NES = numeric(0), pval = numeric(0),
+        padj = numeric(0), size = integer(0), leadingEdge = list()
+      )
+    }
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
   }

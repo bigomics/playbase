@@ -81,6 +81,7 @@ scan_packages <- function(path='R') {
   add_github('bartongroup/Proteus')
   add_github('cran/riverplot')
   add_github('Ironholds/rgeolocate')
+  add_github('pnnl/hpgsea')
 
   ## Not add_github(): that derives the package name from the repo name, and
   ## here the two differ deliberately - R package names cannot contain '-'.
