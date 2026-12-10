@@ -329,18 +329,23 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
+      ## gset.hpgsea() returns NULL when hpGSEA cannot test any of the gene
+      ## sets (all of them smaller than two ranked genes). Keep the fgsea slot
+      ## present but untested rather than failing the whole contrast.
       tt <- system.time(
-        output <- fgsea::fgseaSimple(gmt, rnk,
-          nperm = 10000,
-          minSize = 1, maxSize = 9999, nproc = 1
-        ) ## nproc0 fails!!!
+        output <- gset.hpgsea(gmt, rnk, nperm = 10000, minSize = 2, maxSize = 9999)
       )
       timings <- rbind(timings, c("fgsea", tt))
-      output <- as.data.frame(output)
-      output <- output[match(names(gmt), output$pathway), ]
+      if (is.null(output)) {
+        output <- data.frame(
+          pathway = names(gmt), pval = NA_real_, padj = NA_real_,
+          ES = NA_real_, NES = NA_real_, size = 0L
+        )
+      }
       rownames(output) <- names(gmt)
-      output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
-      colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
+      ## hpGSEA reports no leading edge, so the "LEADING GENES" column is gone
+      output <- output[, c("NES", "pval", "padj", "size")]
+      colnames(output) <- c("score", "p.value", "q.value", "SIZE")
       res[["fgsea"]] <- output
     }
 

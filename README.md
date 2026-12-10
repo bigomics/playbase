@@ -129,7 +129,7 @@ The geneset methods are as follows:
 - spearman
 - camera
 - fry
-- fgsea
+- hpGSEA
 
 And extra modules are as follows:
 

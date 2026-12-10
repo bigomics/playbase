@@ -17,7 +17,7 @@ mock_pgx_one_word <- function() {
 }
 
 test_that("pgx.calculateWordCloud survives a single surviving word", {
-  skip_if_not_installed("fgsea")
+  skip_if_not_installed("hpgsea")
   skip_if_not_installed("Rtsne")
   skip_if_not_installed("uwot")
 

@@ -598,26 +598,25 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   normW[is.na(normW)] <- mean(normW, na.rm = TRUE)
 
   ## Perform geneset enrichment with fast rank-correlation. We could
-  ## do with fGSEA instead but it is much slower.
+  ## do with GSEA instead but it is much slower.
   info("[pgx.add_GMT] Performing rankcor")
   gse <- gset.rankcor(normW, GMT1, compute.p = TRUE)
 
-  # Select top genesets by ranking each factor to accelerate fGSEA
+  # Select top genesets by ranking each factor to accelerate GSEA
   topsel <- apply(abs(gse$rho), 2, function(r) head(order(-r), ntop))
   topsel <- head(unique(as.vector(t(topsel))), ntop)
   topsets <- rownames(gse$rho)[topsel]
 
-  ## compute fGSEA. This could be replaced by faster implementation
   topGMT <- GMT1[, topsets]
   gmt <- mat2gmt(topGMT)
-  info("[pgx.add_GMT] Performing fGSEA...")
+  info("[pgx.add_GMT] Performing hpGSEA...")
   gsea <- list()
   k <- colnames(W)[1]
   for (k in colnames(W)) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    enr <- fgsea::fgsea(gmt, stats = w)
+    enr <- gset.hpgsea(w, gmt)
     enr <- data.frame(enr)
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
@@ -632,7 +631,8 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   sizes <- sizes[rownames(gsea[[1]]), ]
   for (i in 1:length(gsea)) {
     gsea[[i]]$size <- sizes
-    gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size", "leadingEdge")]
+    ## no leadingEdge: hpGSEA does not compute one
+    gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size")]
     gsea[[i]] <- data.frame(lapply(gsea[[i]], as.matrix), check.names = FALSE)
   }
 
@@ -1937,7 +1937,7 @@ mgsea.compute_enrichment <- function(F, G, filter = NULL,
   names(F)
 
   ## Perform geneset enrichment with fast rank-correlation. We could
-  ## do with fGSEA instead but it is much slower.
+  ## do with GSEA instead but it is much slower.
   rownames(G) <- mofa.strip_prefix(rownames(G))
   F <- mofa.strip_prefix(F)
   wnames <- unlist(lapply(F, rownames))

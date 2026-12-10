@@ -81,6 +81,7 @@ scan_packages <- function(path='R') {
   add_github('bartongroup/Proteus')
   add_github('cran/riverplot')
   add_github('Ironholds/rgeolocate')
+  add_github('pnnl/hpgsea')
 
   ## Not add_github(): that derives the package name from the repo name, and
   ## here the two differ deliberately - R package names cannot contain '-'.
@@ -89,6 +90,15 @@ scan_packages <- function(path='R') {
   remotes.url["playbase.epigenetics"] <- github_url("bigomics/playbase-epigenetics")
 
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
+
+  ## hpgsea is only on GitHub and renv::dependencies() does not report it, so
+  ## it never appears in pkg.used above. Force the entry: write_description.R
+  ## rewrites DESCRIPTION's Remotes: from this list and drops an entry for a
+  ## package it does not see as used, which would make the dependency
+  ## uninstallable.
+  if ("hpgsea" %in% pkg.used || "hpgsea" %in% installed.packages()[, "Package"]) {
+    pkg.remotes[["hpgsea"]] <- github_url("pnnl/hpgsea")
+  }
   pkg.imports <- setdiff(pkg.used, names(pkg.remotes))
 
   pkg.installed <- installed.packages()[,'Package']
