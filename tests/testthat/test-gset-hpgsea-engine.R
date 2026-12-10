@@ -139,6 +139,14 @@ test_that(".hpgsea_engine reproduces classic GSEA leading-edge genes", {
     )), info = msg)
   }
 
+  ## a set that covers every ranked gene: no misses, no NaN leading edge
+  allset <- list(ALL = x$genes)
+  res_all <- .hpgsea_engine(allset, x$stats, nperm = 100, seed = 5,
+    leading_edge = TRUE)
+  expect_equal(res_all$size, length(x$genes))
+  expect_true(all(vapply(res_all$leadingEdge, is.character, logical(1))))
+  expect_false(anyNA(res_all$leadingEdge[[1]]))
+
   ## untested set -> empty leading edge
   small <- c(UP = list(sorted[1:50]), ONE = list(sorted[1]))
   res2 <- .hpgsea_engine(small, x$stats, nperm = 100, seed = 2,

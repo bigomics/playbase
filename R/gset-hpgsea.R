@@ -268,8 +268,9 @@
     ##   miss term   = pos[i] - i misses so far
     ##   run(pos[i]) = hit/sum(w) - miss/(n - m), zero at both list ends
     ## then oriented by the test direction.
-    run <- seq_len(m) * W[pos] / sum(W[pos]) -
-      (pos - seq_len(m)) / (n - m)
+    ## a set that covers every ranked gene has no miss term
+    run <- seq_len(m) * W[pos] / sum(W[pos])
+    if (n > m) run <- run - (pos - seq_len(m)) / (n - m)
     run <- run * sign(NES[k])
     ## positive enrichment: the LAST of the tied maxima, as fgsea's
     ## which.max() on the sign-oriented classic sum; negative enrichment
