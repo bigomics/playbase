@@ -18,10 +18,13 @@ annotation column to tokenise into pseudo gene sets.}
 }
 \value{
 A data.frame of GSEA results (\code{pathway}, \code{NES},
-  \code{pval}, \code{padj}, \code{size}, ...) ordered by descending
-  \code{|NES|}. Returns \code{NULL} if the input is empty or no
-  tokens are found. The enrichment is computed with the hpgsea engine
-  (see \code{\link{pgx.gseaEnrichment}}), so \code{leadingEdge} is empty.
+  \code{pval}, \code{padj}, \code{size}, \code{leadingEdge}) ordered
+  by descending \code{|NES|}. Returns \code{NULL} if the input is empty
+  or no tokens are found. The enrichment is computed with the hpgsea
+  engine (see \code{pgx.gseaEnrichment}), so \code{leadingEdge} is
+  empty; tokens annotated on a single drug are tested as one-drug gene
+  sets, whose \code{NES} is \code{NA} because the engine cannot
+  permute them (as fgsea scored them against an all-other-drugs null).
 }
 \description{
 Computes MOA-level or target-level enrichment by treating
@@ -37,5 +40,6 @@ Tokens are extracted from the selected annotation column by
   (the set of drugs annotated with that token), and GSEA ranks them
   against the NES vector. Useful for AI report generation where the
   report context only has the drug-level table and needs MOA-level signal
-  on the fly.
+  on the fly. A failure of the GSEA engine raises an error; an empty
+  return therefore means that nothing was enriched.
 }

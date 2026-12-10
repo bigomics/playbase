@@ -618,28 +618,46 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    ## a gene set hpgsea cannot score is absent from this factor and will
-    ## be dropped from the table (instead of becoming all-NA rows)
+    ## a gene set hpgsea cannot score is absent from this factor and is
+    ## dropped from the table (instead of becoming all-NA rows)
     enr <- pgx.gseaEnrichment(gmt, stats = w, stat_column = FALSE)
     enr <- data.frame(enr)
+    if (nrow(enr) == 0) {
+      ## nothing testable for this factor (or the engine failed and
+      ## warned): keep it out of the alignment, do not realign on NA rows
+      warning("[mofa.compute_enrichment] GSEA returned no gene set for factor ",
+              k, "; the factor is left out of the gene-set tables",
+              call. = FALSE)
+      next
+    }
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
     gsea.order <- if (length(gsea.order) == 0) rownames(enr) else intersect(gsea.order, rownames(enr))
   }
-  # align results on the gene sets tested in every factor
+  ## align results on the gene sets tested in every factor. Nothing
+  ## testable anywhere (or all factors failed) has nothing to align.
+  if (length(gsea.order) == 0) gsea <- list()
   gsea <- lapply(gsea, function(x) {
     x <- x[gsea.order, , drop = FALSE]
     rownames(x) <- gsea.order
     x
   })
+  if (length(gsea) == 0) {
+    warning("[mofa.compute_enrichment] no gene set could be tested for any factor; ",
+            "the gene-set tables are empty", call. = FALSE)
+    return(list(
+      table = list(),
+      NES = matrix(numeric(0), nrow = 0, ncol = 0),
+      pval = matrix(numeric(0), nrow = 0, ncol = 0),
+      padj = matrix(numeric(0), nrow = 0, ncol = 0)
+    ))
+  }
 
-  ## make table
-  dtype <- sub(":.*", "", rownames(topGMT))
-  sizes <- tapply(1:nrow(topGMT), dtype, function(ii) Matrix::colSums(topGMT[ii, , drop = FALSE] != 0))
-  sizes <- do.call(cbind, sizes)
-  sizes <- sizes[rownames(gsea[[1]]), ]
+  ## make table. The size of a set is hpgsea's own set size, the number of
+  ## ranked genes of the set (one number per set, as fgsea's size, so one
+  ## column); it used to hold one column per datatype.
   for (i in 1:length(gsea)) {
-    gsea[[i]]$size <- sizes
+    gsea[[i]]$size <- as.integer(gsea[[i]]$size)
     gsea[[i]]$leadingEdge <- vapply(gsea[[i]]$leadingEdge, paste, character(1), collapse = "|")
     gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size", "leadingEdge")]
     gsea[[i]] <- data.frame(lapply(gsea[[i]], as.matrix), check.names = FALSE)

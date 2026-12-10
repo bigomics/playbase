@@ -113,6 +113,71 @@ test_that("pgx.gseaEnrichment handles duplicated and missing ranks", {
   expect_equal(nrow(playbase:::pgx.gseaEnrichment(fx$gene_sets, NULL)), 0L)
 })
 
+test_that("an engine failure is surfaced instead of looking like nothing enriched", {
+  skip_if_not_installed("hpgsea")
+  fx <- hpgsea_fixture()
+  ns <- asNamespace("playbase")
+  ## the engine call the adapter makes (the installed package exports it;
+  ## the loaded one does not, so the adapter's own call applies there)
+  run <- if (exists(".hpgsea.run", envir = ns, inherits = FALSE)) ns[[".hpgsea.run"]] else NULL
+  skip_if(is.null(run), "engine binding is not exported by this build")
+
+  ## the failed call warns, and returns the empty result ...
+  local({
+    on.exit({
+      unlockBinding(".hpgsea.run", ns)
+      assign(".hpgsea.run", run, envir = ns)
+      lockBinding(".hpgsea.run", ns)
+    })
+    unlockBinding(".hpgsea.run", ns)
+    assign(".hpgsea.run", function(...) stop("engine unavailable"), envir = ns)
+    fail <- tryCatch(
+      playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100),
+      warning = function(w) w
+    )
+    expect_s3_class(fail, "warning")
+    expect_match(conditionMessage(fail), "hpGSEA engine failed")
+    res <- suppressWarnings(playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100))
+    expect_equal(nrow(res), 0L)
+    expect_named(res, c("pathway", "pval", "padj", "ES", "NES", "size", "leadingEdge", "stat"))
+  })
+
+  ## ... whereas nothing enriched returns the empty result without a warning:
+  ## the condition, not the table, tells the two apart
+  expect_no_warning(
+    empty <- playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats[1:5], nperm = 100)
+  )
+  expect_equal(nrow(empty), 0L)
+  expect_no_warning(
+    scored <- playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100)
+  )
+  expect_gt(nrow(scored), 0L)
+})
+
+test_that("the caller-visible drug MOA enrichment fails loudly and keeps singleton tokens", {
+  skip_if_not_installed("hpgsea")
+  set.seed(7)
+  drugs <- paste0("drug", 1:30)
+  dsea <- data.frame(
+    NES = rnorm(30),
+    moa = c(rep("A", 8), rep("B", 7), rep("C", 6), paste0("solo", 1:9)),
+    target = c(rep("T1", 10), rep("T2", 10), paste0("t", 1:10)),
+    row.names = drugs,
+    stringsAsFactors = FALSE
+  )
+
+  res <- suppressWarnings(playbase:::drugs.moaEnrichment(dsea, field = "moa", nperm = 200))
+  ## the tokens shared by one drug only stay in the table (fgsea scored
+  ## them), with an NA NES the engine cannot compute
+  expect_setequal(res$pathway, unique(dsea$moa))
+  solo <- res[grepl("^solo", res$pathway), ]
+  expect_equal(nrow(solo), 9L)
+  expect_true(all(is.na(solo$NES) & is.na(solo$pval)))
+  expect_true(all(solo$size == 1L))
+  ## the shared tokens are scored
+  expect_false(any(is.na(res$NES[res$pathway %in% c("A", "B", "C")])))
+})
+
 test_that("the fgsea method of gset.fitContrastsWithAllMethods uses the adapter", {
   skip_if_not_installed("hpgsea")
   set.seed(42)
@@ -134,10 +199,11 @@ test_that("the fgsea method of gset.fitContrastsWithAllMethods uses the adapter"
     dimnames = list(levels(grp), c("B_vs_A", "C_vs_A"))
   )
 
-  res <- suppressMessages(gset.fitContrastsWithAllMethods(
+  ## min_size = 1 is raised to 2 by the engine: expected and checked below
+  res <- suppressWarnings(suppressMessages(gset.fitContrastsWithAllMethods(
     gmt = gmt, X = X, G = G, design = design, contr.matrix = contr.matrix,
     methods = "fgsea", mc.cores = 1
-  ))
+  )))
 
   expect_named(res$outputs, "fgsea")
   expect_true(all(c("B_vs_A", "C_vs_A") %in% names(res$outputs$fgsea)))
@@ -152,10 +218,63 @@ test_that("the fgsea method of gset.fitContrastsWithAllMethods uses the adapter"
   expect_named(res$sig.counts, "fgsea")
 
   ## ... and every other method keeps running next to it
-  res2 <- suppressMessages(gset.fitContrastsWithAllMethods(
+  res2 <- suppressWarnings(suppressMessages(gset.fitContrastsWithAllMethods(
     gmt = gmt, X = X, G = G, design = design, contr.matrix = contr.matrix,
     methods = c("fisher", "camera", "fgsea"), mc.cores = 1
-  ))
+  )))
   expect_setequal(names(res2$sig.counts), c("fisher", "camera", "fgsea"))
   expect_equal(rownames(res2$outputs$fgsea$B_vs_A), names(gmt))
+
+  ## a single-gene set asks min_size = 1: the engine cannot score it, so
+  ## the caller is warned, and the set keeps its row as all-NA (fgsea gave
+  ## an NA row too) with a blank, not "NA", LEADING GENES
+  gmt2 <- c(gmt, list(SET_SINGLE = genes[1]))
+  G2 <- playbase::gmt2mat(gmt2, bg = genes, sparse = TRUE)
+  res3 <- NULL
+  expect_warning(
+    res3 <- suppressMessages(gset.fitContrastsWithAllMethods(
+      gmt = gmt2, X = X, G = G2, design = design, contr.matrix = contr.matrix,
+      methods = "fgsea", mc.cores = 1
+    )),
+    "SET_SINGLE"
+  )
+  out3 <- res3$outputs$fgsea$B_vs_A
+  expect_equal(rownames(out3), names(gmt2))
+  expect_true(all(is.na(unlist(out3["SET_SINGLE", c("score", "p.value", "q.value", "SIZE")]))))
+  expect_equal(unname(out3[, "LEADING GENES"]), rep("", nrow(out3)))
+  expect_false(any(is.na(out3[, "LEADING GENES"])))
+  expect_false(any(is.na(out3[rownames(gmt), "score"])))
+})
+
+test_that("mofa.compute_enrichment aligns a factor that cannot score every set", {
+  skip_if_not_installed("hpgsea")
+  set.seed(11)
+  ## two datatypes of 100 genes each: a set can be testable in one factor
+  ## and not in another (fewer than two ranked genes outside it)
+  W <- matrix(0, nrow = 200, ncol = 2,
+              dimnames = list(c(paste0("G", 1:100), paste0("transcript:", "T", 1:100)),
+                              c("Factor1", "Factor2")))
+  W[cbind(sample(200, 80), 1)] <- rnorm(80) * 2
+  W[cbind(sample(200, 80), 2)] <- rnorm(80) * 2
+  gmt <- list(
+    SET_A = paste0("G", 1:30), SET_B = paste0("G", 31:60),
+    SET_C = paste0("G", 61:100), SET_D = paste0("T", 1:40)
+  )
+  G <- playbase::gmt2mat(gmt, bg = c(paste0("G", 1:100), paste0("T", 1:100)), sparse = TRUE)
+  rownames(G) <- rownames(W)
+
+  res <- suppressWarnings(mofa.compute_enrichment(W, G, ntop = 4))
+  expect_named(res, c("table", "NES", "pval", "padj"))
+  expect_lte(nrow(res$NES), 4L)
+  expect_equal(dim(res$NES), c(nrow(res$table[[1]]), 2L))
+  expect_equal(dim(res$NES), dim(res$pval))
+  expect_equal(dim(res$NES), dim(res$padj))
+  expect_equal(colnames(res$NES), c("Factor1", "Factor2"))
+  for (k in names(res$table)) {
+    expect_equal(unname(res$table[[k]]$NES), unname(res$NES[, k]))
+    expect_equal(rownames(res$table[[k]]), rownames(res$NES))
+    expect_equal(length(res$table[[k]]$size), nrow(res$table[[k]]))
+    expect_true(all(c("pathway", "NES", "pval", "padj", "size", "leadingEdge") %in% names(res$table[[k]])))
+  }
+  expect_false(any(is.na(res$NES)))
 })

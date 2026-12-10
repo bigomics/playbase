@@ -187,10 +187,13 @@ drugs.enrichmentTable <- function(pgx, method, contrast,
 #' @param nperm Integer. Number of GSEA permutations.
 #'
 #' @return A data.frame of GSEA results (\code{pathway}, \code{NES},
-#'   \code{pval}, \code{padj}, \code{size}, ...) ordered by descending
-#'   \code{|NES|}. Returns \code{NULL} if the input is empty or no
-#'   tokens are found. The enrichment is computed with the hpgsea engine
-#'   (see \code{\link{pgx.gseaEnrichment}}), so \code{leadingEdge} is empty.
+#'   \code{pval}, \code{padj}, \code{size}, \code{leadingEdge}) ordered
+#'   by descending \code{|NES|}. Returns \code{NULL} if the input is empty
+#'   or no tokens are found. The enrichment is computed with the hpgsea
+#'   engine (see \code{pgx.gseaEnrichment}), so \code{leadingEdge} is
+#'   empty; tokens annotated on a single drug are tested as one-drug gene
+#'   sets, whose \code{NES} is \code{NA} because the engine cannot
+#'   permute them (as fgsea scored them against an all-other-drugs null).
 #'
 #' @description Computes MOA-level or target-level enrichment by treating
 #'   each annotation token as a pseudo gene set over the drug-ranked NES
@@ -204,7 +207,8 @@ drugs.enrichmentTable <- function(pgx, method, contrast,
 #'   (the set of drugs annotated with that token), and GSEA ranks them
 #'   against the NES vector. Useful for AI report generation where the
 #'   report context only has the drug-level table and needs MOA-level signal
-#'   on the fly.
+#'   on the fly. A failure of the GSEA engine raises an error; an empty
+#'   return therefore means that nothing was enriched.
 #'
 drugs.moaEnrichment <- function(dsea_table, field = c("moa", "target"),
                                 nperm = 5000) {
@@ -226,13 +230,32 @@ drugs.moaEnrichment <- function(dsea_table, field = c("moa", "target"),
   rnk <- dsea_table$NES
   names(rnk) <- rownames(dsea_table)
 
-  res <- suppressWarnings(tryCatch(
-    pgx.gseaEnrichment(gmt, rnk, nperm = nperm, stat_column = FALSE),
-    error = function(e) NULL
-  ))
-  if (is.null(res) || !is.data.frame(res) || nrow(res) == 0) return(NULL)
+  ## fgsea used to score every token, including those annotated on a single
+  ## drug, so those tokens are kept as rows instead of vanishing when the
+  ## engine leaves them out. The engine cannot permute a one-drug set: its
+  ## NES/pval stay NA, as fgsea reported no NES/pval for a singleton when
+  ## only some drugs had the annotation.
+  res <- suppressWarnings(pgx.gseaEnrichment(gmt, rnk, nperm = nperm, stat_column = FALSE))
+  if (is.null(res) || !is.data.frame(res)) return(NULL)
+  missing <- setdiff(names(gmt), res$pathway)
+  if (length(missing) > 0) {
+    add <- data.frame(
+      pathway = missing,
+      pval = NA_real_,
+      padj = NA_real_,
+      ES = NA_real_,
+      NES = NA_real_,
+      size = vapply(gmt[missing], function(g) sum(g %in% names(rnk)), integer(1)),
+      stringsAsFactors = FALSE
+    )
+    add[["leadingEdge"]] <- rep(list(character(0)), length(missing))
+    res <- rbind(res[, names(add), drop = FALSE], add)
+  }
+  if (nrow(res) == 0) return(NULL)
 
-  res[order(-abs(res$NES)), , drop = FALSE]
+  res <- res[order(-abs(res$NES)), , drop = FALSE]
+  rownames(res) <- NULL
+  res
 }
 
 

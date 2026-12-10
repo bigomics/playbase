@@ -329,6 +329,10 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
+      ## min_size = 1 as with fgseaSimple(minSize = 1): the hpgsea engine
+      ## still cannot score a single-gene set, so the adapter warns and
+      ## names the sets it drops. Those sets keep their row below, with
+      ## NA score/p-value (fgsea gave them an NA row too).
       tt <- system.time(
         output <- pgx.gseaEnrichment(gmt, rnk, nperm = 10000, min_size = 1)
       )
@@ -337,8 +341,13 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       output <- output[match(names(gmt), output$pathway), ]
       rownames(output) <- names(gmt)
       ## hpgsea does not produce leading edge genes: the adapter returns an
-      ## empty leadingEdge column, so "LEADING GENES" stays present but empty
-      output$leadingEdge <- vapply(output$leadingEdge, paste, character(1), collapse = "|")
+      ## empty leadingEdge column, so "LEADING GENES" stays present but
+      ## empty (and blank, not "NA", for the sets it could not score)
+      output$leadingEdge <- vapply(
+        output$leadingEdge,
+        function(x) if (is.null(x) || length(x) == 0 || all(is.na(x))) "" else paste(x, collapse = "|"),
+        character(1)
+      )
       output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
       colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
       res[["fgsea"]] <- output

@@ -51,18 +51,31 @@
 ## Translation of the previous fgsea arguments:
 ##
 ##   fgseaSimple(gmt, rnk, nperm = N, minSize = a, maxSize = b)
-##     -> hpgsea(rnk, gmt, nperm = N, min_size = a, max_size = b)
+##     -> pgx.gseaEnrichment(gmt, rnk, nperm = N, min_size = a, max_size = b)
 ##   fgseaSimple(gmt, rnk, nperm = N, scoreType = "pos", BPPARAM = .)
-##     -> hpgsea(rnk, gmt, nperm = N, alternative = "greater")
+##     -> pgx.gseaEnrichment(gmt, rnk, nperm = N, alternative = "greater")
 ##   fgsea(gmt, rnk, nperm = N)
-##     -> hpgsea(rnk, gmt, nperm = N)
+##     -> pgx.gseaEnrichment(gmt, rnk, nperm = N)
 ##
-## Only the gene sets that hpgsea can score are returned. A set that
-## cannot be tested (no ranked genes, fewer than two ranked genes outside
-## the set to permute from, or outside min_size/max_size) is simply absent
-## from the result, as fgsea drops its minSize/maxSize sets. The callers
-## here match on the pathway column (or do not need every set). When no set
-## can be scored the adapter returns the empty result, not NULL.
+## Only the gene sets that the engine can score are returned. A set that
+## cannot be tested (no ranked genes, fewer than max(2, min_size) ranked
+## genes, more than max_size ranked genes, or fewer than two ranked genes
+## outside the set to permute from) is absent from the result, as fgsea
+## drops its minSize/maxSize sets. It stays a row with an NA pval in the
+## gene-set meta table (see R/gset-meta.r), and mofa.compute_enrichment()
+## only keeps the sets tested in every factor. When no set can be scored
+## the adapter returns the empty result, not NULL.
+##
+## Limitations of the engine, made visible where they change the result:
+##
+## - min_size: the engine cannot score a set of one gene, so the effective
+##   lower bound is 2 whatever min_size asks. A lower request warns and is
+##   raised, and reports the single-gene sets that are therefore dropped.
+## - engine failure (or an engine result the adapter cannot read): the
+##   adapter returns the empty result and warns, so "the engine failed" is
+##   never silent. Callers that cannot tell it apart from "nothing
+##   enriched" themselves combine it with the condition (see
+##   drugs.moaEnrichment and mofa.compute_enrichment).
 
 #' @title Permutation count of the internal hpGSEA engine
 #' @noRd
@@ -89,13 +102,19 @@ hpgsea.nperm <- function(nperm = HPGSEA.NPERM) {
 #' @param gene_sets Named list of gene sets (character vectors).
 #' @param stats Named numeric vector of gene-level statistics.
 #' @param nperm Number of permutations, see \code{\link{hpgsea.nperm}}.
-#' @param min_size Minimum number of ranked genes of a tested set.
+#' @param min_size Requested minimum number of ranked genes of a tested set.
+#'   The engine cannot score a set of one gene, so values below 2 are raised
+#'   to 2 with a warning that names the single-gene sets dropped.
 #' @param max_size Maximum number of ranked genes of a tested set.
 #' @param alternative One of \code{"two.sided"} or \code{"greater"}.
 #' @param stat_column Add the \code{stat} column of fgseaSimple().
 #'
-#' @return A data.frame with the fgsea columns, one row per input gene set,
-#'   ordered by p-value. Untested sets are NA rows.
+#' @return A data.frame with the fgsea columns, one row per gene set the
+#'   engine scored, ordered by p-value. Gene sets the engine cannot score
+#'   are absent (no NA rows), and no set can be scored gives a 0-row
+#'   data.frame with the same columns. An engine failure also gives the
+#'   0-row data.frame, with a warning; nothing enriched is a 0-or-more-row
+#'   data.frame and no warning.
 #'
 #' @noRd
 pgx.gseaEnrichment <- function(gene_sets,
@@ -134,7 +153,7 @@ pgx.gseaEnrichment <- function(gene_sets,
     gnames
   )
   n_ranked <- length(stats)
-  min_size0 <- max(2L, as.integer(min_size))
+  min_size0 <- .hpgsea.minSize(as.integer(min_size), gnames, size)
   max_size0 <- if (is.null(max_size) || !is.finite(max_size)) Inf else as.integer(max_size)
 
   ## test only the sets hpgsea can permute: the requested sizes and at
@@ -148,8 +167,12 @@ pgx.gseaEnrichment <- function(gene_sets,
     } else {
       NULL
     }
+    ## an engine failure must not look like "nothing enriched": turn it
+    ## into the empty result and say so. (An engine that fails inside a
+    ## parallel worker can only report it as a warning, which is left
+    ## alone here; the caller still sees it.)
     res <- tryCatch(
-      hpgsea::hpgsea(
+      .hpgsea.run(
         stats,
         gene_sets = gene_sets[testable],
         nperm = nperm,
@@ -157,7 +180,7 @@ pgx.gseaEnrichment <- function(gene_sets,
         max_size = max_size0,
         alternative = alternative
       ),
-      error = function(e) NULL
+      error = function(e) .hpgsea.failed(e)
     )
     ## hpgsea permutes with dqrng: keep the caller's RNG stream untouched
     if (is.null(rng0)) {
@@ -167,7 +190,9 @@ pgx.gseaEnrichment <- function(gene_sets,
     } else {
       assign(".Random.seed", rng0, envir = globalenv())
     }
-    if (!is.null(res) && is.data.frame(res) && nrow(res) > 0) {
+    ok <- !is.null(res) && is.data.frame(res) && nrow(res) > 0 &&
+      all(c("set", "p_value", "adj_p_value", "ES", "NES") %in% colnames(res))
+    if (ok) {
       out <- data.frame(
         pathway = as.character(res$set),
         pval = as.numeric(res$p_value),
@@ -180,11 +205,62 @@ pgx.gseaEnrichment <- function(gene_sets,
       out[["leadingEdge"]] <- rep(list(character(0)), nrow(out))
       if (stat_column) out[["stat"]] <- out$NES
       out <- out[, .hpgsea.columns(stat_column), drop = FALSE]
+    } else if (!inherits(res, "hpgsea-failure")) {
+      .hpgsea.failed(simpleError("unreadable result table from the engine"))
     }
   }
+
   out <- out[order(out$pval, method = "radix", na.last = TRUE), , drop = FALSE]
   rownames(out) <- NULL
   out
+}
+
+#' @title Engine lower bound for the gene-set size
+#' @description The engine cannot score a set of one gene, so a min_size
+#'   below 2 is raised, with a warning that names the single-gene sets it
+#'   drops: otherwise a caller asking for min_size = 1 cannot tell that
+#'   they are gone.
+#' @noRd
+.hpgsea.minSize <- function(min_size, gnames, size) {
+  min_size <- if (length(min_size) == 0 || is.na(min_size)) 2L else min_size
+  if (min_size >= 2L) return(min_size)
+  singles <- names(size)[size == 1L]
+  what <- if (length(singles) == 0) {
+    "no ranked gene set has a single gene"
+  } else {
+    paste0(
+      length(singles), " ranked single-gene gene set(s) are dropped: ",
+      paste(utils::head(singles, 10), collapse = ", "),
+      if (length(singles) > 10) ", ..." else ""
+    )
+  }
+  warning(
+    "[pgx.gseaEnrichment] min_size=", min_size, " is raised to 2: the ",
+    "hpgsea engine cannot score single-gene gene sets; ", what,
+    call. = FALSE
+  )
+  2L
+}
+
+#' @title Call the hpGSEA engine
+#' @description The one call into the engine, looked up at call time (not
+#'   bound when the package is loaded), so that the engine stays optional at
+#'   load time and a test can replace it.
+#' @noRd
+.hpgsea.run <- function(...) hpgsea::hpgsea(...)
+
+#' @title Failed engine call of pgx.gseaEnrichment
+#' @description Signals the empty result with a warning so that a failed
+#'   engine cannot be mistaken for "nothing enriched": it returns a value
+#'   with the class "hpgsea-failure", which tryCatch(error=) reveals.
+#' @noRd
+.hpgsea.failed <- function(cond) {
+  warning(
+    "[pgx.gseaEnrichment] hpGSEA engine failed, returning an empty result: ",
+    conditionMessage(cond),
+    call. = FALSE
+  )
+  structure(list(), class = "hpgsea-failure")
 }
 
 #' @title Column names of an hpgsea-to-fgsea result
@@ -214,9 +290,9 @@ pgx.gseaEnrichment <- function(gene_sets,
 }
 
 #' @title Named statistics vector for hpgsea
-#' @description Drops missing values and empty names, and folds duplicated
-#'   gene names to their largest absolute value (the heuristic used
-#'   elsewhere in playbase), as hpgsea requires unique names.
+#' @description Drops missing values and empty names, and keeps the first
+#'   entry of a duplicated gene name (as the \code{!duplicated()} handling
+#'   elsewhere in playbase does), as hpgsea requires unique names.
 #' @noRd
 .hpgsea.stats <- function(stats) {
   names(stats) <- as.character(names(stats))
