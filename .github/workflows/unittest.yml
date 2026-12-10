@@ -37,8 +37,11 @@ jobs:
       -
         name: Update documentation
         run: |
+          ## TEMPORARY: hpgsea is not yet in the base image; document()
+          ## loads Imports, so install it here. Remove once
+          ## bigomics/omicsplayground:devel ships it (see AGENTS.md).
           docker run --rm --pull=always -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
-            Rscript -e "install.packages('devtools', repos='https://cloud.r-project.org'); devtools::document()"
+            Rscript -e "if (!requireNamespace('hpgsea', quietly = TRUE)) remotes::install_url('https://github.com/pnnl/hpgsea/archive/HEAD.zip'); install.packages('devtools', repos='https://cloud.r-project.org'); devtools::document()"
       -
         name: Commit updated documentation
         run: |

@@ -32,6 +32,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # copy bigomics/playbase code from github checkout
 COPY . /playbase
 
+## TEMPORARY: hpgsea is not yet in the base image, but playbase now
+## Imports it. Remove once bigomics/omicsplayground:devel ships it
+## (see AGENTS.md).
+RUN Rscript -e "if (!requireNamespace('hpgsea', quietly = TRUE)) remotes::install_url('https://github.com/pnnl/hpgsea/archive/HEAD.zip')"
+
 RUN set -e && \
     R CMD INSTALL /playbase
 
