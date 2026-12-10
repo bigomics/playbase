@@ -33,6 +33,14 @@ make check                     # devtools::check() (package-level, slower)
 `make doc` matters: CI fails on uncommitted `NAMESPACE`/`man/` output, and a new
 dependency or exported function silently drifts until it runs.
 
+**TEMPORARY (2026-12-10) — remove once the runner is fixed.** The `unittest`
+workflow currently fails at its "Update documentation" step on the self-hosted
+runner, before any test container is built, on every branch. That is a known
+environment problem, not a failure of this change: no test result exists to
+read. Do not chase that red check or claim the tests pass or fail. Report it in
+the PR description and continue; run `make test` in the devel image for a real
+signal.
+
 CI also runs the unit tests **inside the prebuilt
 `bigomics/omicsplayground:devel` image** (`.github/workflows/unittest.yml`).
 A package that is not installed in that image makes the job fail before the
