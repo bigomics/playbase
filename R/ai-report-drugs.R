@@ -177,19 +177,20 @@ drugs.enrichmentTable <- function(pgx, method, contrast,
 }
 
 
-#' @title On-the-fly MOA / target enrichment via fgsea
+#' @title On-the-fly MOA / target enrichment via GSEA
 #'
 #' @param dsea_table A data.frame produced by \code{\link{drugs.enrichmentTable}},
 #'   with at least the columns \code{NES}, \code{moa}, \code{target} and
 #'   drug names as row names.
 #' @param field One of \code{"moa"} or \code{"target"}. Selects the
 #'   annotation column to tokenise into pseudo gene sets.
-#' @param nperm Integer. Number of fgsea permutations.
+#' @param nperm Integer. Number of GSEA permutations.
 #'
-#' @return A data.frame of fgsea results (\code{pathway}, \code{NES},
+#' @return A data.frame of GSEA results (\code{pathway}, \code{NES},
 #'   \code{pval}, \code{padj}, \code{size}, ...) ordered by descending
 #'   \code{|NES|}. Returns \code{NULL} if the input is empty or no
-#'   tokens are found.
+#'   tokens are found. The enrichment is computed with the hpgsea engine
+#'   (see \code{\link{pgx.gseaEnrichment}}), so \code{leadingEdge} is empty.
 #'
 #' @description Computes MOA-level or target-level enrichment by treating
 #'   each annotation token as a pseudo gene set over the drug-ranked NES
@@ -200,7 +201,7 @@ drugs.enrichmentTable <- function(pgx, method, contrast,
 #' @details Tokens are extracted from the selected annotation column by
 #'   splitting on \code{|}, \code{;} or \code{,}. Empty / \code{NA} /
 #'   \code{"N/A"} tokens are dropped. Each unique token defines a gene set
-#'   (the set of drugs annotated with that token), and fgsea ranks them
+#'   (the set of drugs annotated with that token), and GSEA ranks them
 #'   against the NES vector. Useful for AI report generation where the
 #'   report context only has the drug-level table and needs MOA-level signal
 #'   on the fly.
@@ -226,7 +227,7 @@ drugs.moaEnrichment <- function(dsea_table, field = c("moa", "target"),
   names(rnk) <- rownames(dsea_table)
 
   res <- suppressWarnings(tryCatch(
-    fgsea::fgsea(gmt, rnk, nperm = nperm),
+    pgx.gseaEnrichment(gmt, rnk, nperm = nperm, stat_column = FALSE),
     error = function(e) NULL
   ))
   if (is.null(res) || !is.data.frame(res) || nrow(res) == 0) return(NULL)

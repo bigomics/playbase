@@ -598,32 +598,40 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   normW[is.na(normW)] <- mean(normW, na.rm = TRUE)
 
   ## Perform geneset enrichment with fast rank-correlation. We could
-  ## do with fGSEA instead but it is much slower.
+  ## do with GSEA instead but it is much slower.
   info("[pgx.add_GMT] Performing rankcor")
   gse <- gset.rankcor(normW, GMT1, compute.p = TRUE)
 
-  # Select top genesets by ranking each factor to accelerate fGSEA
+  # Select top genesets by ranking each factor to accelerate GSEA
   topsel <- apply(abs(gse$rho), 2, function(r) head(order(-r), ntop))
   topsel <- head(unique(as.vector(t(topsel))), ntop)
   topsets <- rownames(gse$rho)[topsel]
 
-  ## compute fGSEA. This could be replaced by faster implementation
+  ## compute GSEA (hpgsea engine, see pgx.gseaEnrichment)
   topGMT <- GMT1[, topsets]
   gmt <- mat2gmt(topGMT)
-  info("[pgx.add_GMT] Performing fGSEA...")
+  info("[pgx.add_GMT] Performing GSEA...")
   gsea <- list()
+  gsea.order <- character(0) ## gene sets tested in every factor
   k <- colnames(W)[1]
   for (k in colnames(W)) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    enr <- fgsea::fgsea(gmt, stats = w)
+    ## a gene set hpgsea cannot score is absent from this factor and will
+    ## be dropped from the table (instead of becoming all-NA rows)
+    enr <- pgx.gseaEnrichment(gmt, stats = w, stat_column = FALSE)
     enr <- data.frame(enr)
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
+    gsea.order <- if (length(gsea.order) == 0) rownames(enr) else intersect(gsea.order, rownames(enr))
   }
-  # align results
-  gsea <- lapply(gsea, function(x) x[rownames(gsea[[1]]), ])
+  # align results on the gene sets tested in every factor
+  gsea <- lapply(gsea, function(x) {
+    x <- x[gsea.order, , drop = FALSE]
+    rownames(x) <- gsea.order
+    x
+  })
 
   ## make table
   dtype <- sub(":.*", "", rownames(topGMT))
@@ -632,6 +640,7 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   sizes <- sizes[rownames(gsea[[1]]), ]
   for (i in 1:length(gsea)) {
     gsea[[i]]$size <- sizes
+    gsea[[i]]$leadingEdge <- vapply(gsea[[i]]$leadingEdge, paste, character(1), collapse = "|")
     gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size", "leadingEdge")]
     gsea[[i]] <- data.frame(lapply(gsea[[i]], as.matrix), check.names = FALSE)
   }
@@ -1937,7 +1946,7 @@ mgsea.compute_enrichment <- function(F, G, filter = NULL,
   names(F)
 
   ## Perform geneset enrichment with fast rank-correlation. We could
-  ## do with fGSEA instead but it is much slower.
+  ## do with GSEA instead but it is much slower.
   rownames(G) <- mofa.strip_prefix(rownames(G))
   F <- mofa.strip_prefix(F)
   wnames <- unlist(lapply(F, rownames))

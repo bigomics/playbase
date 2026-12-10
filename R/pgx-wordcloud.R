@@ -104,9 +104,10 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
-  suppressWarnings(res <- fgsea::fgseaSimple(gmt, rms.FC, nperm = 1000))
+  suppressWarnings(res <- pgx.gseaEnrichment(gmt, rms.FC, nperm = 1000))
   res$leadingEdge <- sapply(res$leadingEdge, paste, collapse = "//")
   colnames(res)[1] <- "word"
+  res$stat <- NULL
 
   ## --------- only significant and positive
   res <- res[(res$padj < 1 & res$NES > 0), ]
@@ -119,10 +120,10 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
     names(fc) <- rownames(W)
     fc <- fc + 0.01 * stats::rnorm(length(fc))
     gmt1 <- gmt[as.character(res$word)]
-    res1 <- fgsea::fgseaSimple(gmt1, fc, nperm = 1000)
+    res1 <- pgx.gseaEnrichment(gmt1, fc, nperm = 1000)
     res1$leadingEdge <- sapply(res1$leadingEdge, paste, collapse = "//")
-
     colnames(res1)[1] <- "word"
+    res1$stat <- NULL
     all.gsea[[colnames(S)[i]]] <- res1
   }
   all.gsea[["rms.FC"]] <- res
@@ -220,7 +221,7 @@ word.gsea <- function(terms) {
   word.gmt <- tapply(term.rep, unlist(term.words), list)
   rnk <- length(terms):1
   names(rnk) <- terms
-  res <- fgsea::fgsea(word.gmt, rnk)
+  res <- pgx.gseaEnrichment(word.gmt, rnk, stat_column = FALSE)
   res <- res[order(res$pval), ]
   head(res)
 }

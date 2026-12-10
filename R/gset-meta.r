@@ -330,15 +330,15 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
       tt <- system.time(
-        output <- fgsea::fgseaSimple(gmt, rnk,
-          nperm = 10000,
-          minSize = 1, maxSize = 9999, nproc = 1
-        ) ## nproc0 fails!!!
+        output <- pgx.gseaEnrichment(gmt, rnk, nperm = 10000, min_size = 1)
       )
       timings <- rbind(timings, c("fgsea", tt))
       output <- as.data.frame(output)
       output <- output[match(names(gmt), output$pathway), ]
       rownames(output) <- names(gmt)
+      ## hpgsea does not produce leading edge genes: the adapter returns an
+      ## empty leadingEdge column, so "LEADING GENES" stays present but empty
+      output$leadingEdge <- vapply(output$leadingEdge, paste, character(1), collapse = "|")
       output <- output[, c("NES", "pval", "padj", "size", "leadingEdge")]
       colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
       res[["fgsea"]] <- output

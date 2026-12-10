@@ -112,12 +112,10 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
 #' @param h5.file: HDF5 file of reference expression signatures
 #' @param nsig:    number of significant genes
 #' @param ntop:    number of top signatures (in abs(rho)) to report
-#' @param nperm:   number of permuations for fGSEA
+#' @param nperm:   number of permuations for GSEA
 #'
 #' @export
 pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm = 10000) {
-  bpparam <- BiocParallel::MulticoreParam(2)
-
   if (is.null(names(fc))) stop("fc must have names")
   ## mouse... mouse...
   names(fc) <- toupper(names(fc))
@@ -143,14 +141,16 @@ pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm 
   colnames(sig100.dn) <- cn[sel.idx]
 
   ## ------------------------------------------------------------
-  ## Test signatures using fGSEA (this is pretty fast. amazing.)
+  ## Test signatures using GSEA (hpgsea engine)
   ## ------------------------------------------------------------
   ## combine up/down into one (unsigned GSEA test)
   system.time({
     gmt <- rbind(sig100.up, sig100.dn)
     gmt <- unlist(apply(gmt, 2, list), recursive = FALSE)
     names(gmt) <- colnames(sig100.up)
-    res <- fgsea::fgseaSimple(gmt, abs(fc), nperm = nperm, scoreType = "pos", BPPARAM = bpparam)
+    res <- pgx.gseaEnrichment(gmt, abs(fc),
+      nperm = nperm, alternative = "greater", stat_column = FALSE
+    )
   })
 
   res$ES <- NULL
@@ -468,7 +468,7 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
   rhdf5::h5write(names(gmt), h5.file, "enrichment/genesets")
 
   if ("gsea" %in% methods) {
-    cat("[pgx.addEnrichmentSignaturesH5] starting fGSEA for", length(gmt), "gene sets...")
+    cat("[pgx.addEnrichmentSignaturesH5] starting GSEA for", length(gmt), "gene sets...")
     i <- 1
     F1 <- lapply(colnames(X), function(i) {
       xi <- X[, i]
@@ -476,7 +476,7 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))
       suppressMessages(suppressWarnings(
-        res1 <- fgsea::fgseaSimple(gmt, xi, nperm = 10000, nproc = 1)
+        res1 <- pgx.gseaEnrichment(gmt, xi, nperm = 10000, stat_column = FALSE)
       ))
       r <- res1$NES
       names(r) <- res1$pathway
