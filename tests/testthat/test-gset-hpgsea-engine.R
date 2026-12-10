@@ -34,6 +34,20 @@
   }
 }
 
+## the leading-edge helper itself: the installed package, or R/ sourced in
+## an environment that binds hpgsea (for the sourced path)
+.hpgsea_leading_edge <- function(...) {
+  ns <- asNamespace("playbase")
+  if (exists(".hpgsea_leading_edge", envir = ns, inherits = FALSE)) {
+    return(get(".hpgsea_leading_edge", envir = ns)(...))
+  }
+  e <- new.env(parent = ns)
+  f <- file.path(testthat::test_path("..", ".."), "R", "gset-hpgsea.R")
+  if (!file.exists(f)) skip("the hpGSEA engine is not available")
+  sys.source(f, envir = e)
+  get(".hpgsea_leading_edge", envir = e)(...)
+}
+
 hpgsea_test_ranking <- function() {
   set.seed(2024)
   genes <- paste0("G", 1:500)
@@ -96,6 +110,25 @@ test_that(".hpgsea_engine returns the fgsea-style columns in gene set order", {
   ## the same seed gives the same result
   res2 <- .hpgsea_engine(gmt, x$stats, nperm = 1000, seed = 1)
   expect_equal(res, res2)
+})
+
+test_that("leading edge uses the cumulative hit weight", {
+  skip_if_not_installed("hpgsea")
+  ## unequal weights: the peak must be where the cumulative weight reaches
+  ## 100% (last hit), not where a single weight times its index does; from
+  ## the earlier review example, on 4 ranked genes so misses exist too
+  stats <- stats::setNames(c(50, 40, 10, -100), c("g1", "g2", "g3", "g4"))
+  gmt <- list(X = c("g1", "g4"))
+  for (dir in c(1, -1)) {
+    ref <- gsea_reference(gmt$X, stats, direction = dir)
+    le <- .hpgsea_leading_edge(gmt, stats, NES = c(dir))[[1]]
+    expect_setequal(le, ref)
+  }
+  ## g3 (weight 10) last in a set of three: only a cumulative sum reaches
+  ## 1.0 at the final hit and puts the leading edge at the top
+  stats <- stats::setNames(c(30, 20, 10, -100), c("g1", "g2", "g3", "g4"))
+  le <- .hpgsea_leading_edge(list(X = c("g1", "g2", "g3")), stats, NES = 1)[[1]]
+  expect_setequal(le, gsea_reference(c("g1", "g2", "g3"), stats, direction = 1))
 })
 
 test_that(".hpgsea_engine reproduces classic GSEA leading-edge genes", {
