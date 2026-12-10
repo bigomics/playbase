@@ -617,8 +617,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    ## zero-row (no testable set) keeps the engine's schema
-    enr <- .hpgsea_engine(gmt, stats = w, leading_edge = TRUE)
+    ## zero-row (no testable set) keeps the engine's schema; the permutation
+    ## count matches the fgsea default this call had before
+    enr <- .hpgsea_engine(gmt, stats = w, nperm = 1000, leading_edge = TRUE)
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
   }

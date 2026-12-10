@@ -120,8 +120,16 @@
     terms <- unlist(gene_sets[tested], use.names = FALSE)
     if (any(grepl(";[ud]{1}$", terms))) {
       stats <- stats[!grepl(";[ud]{1}$", names(stats))]
-      gene_sets <- lapply(gene_sets, function(s) s[!grepl(";[ud]{1}$", s)])
       if (length(stats) < 3) return(empty_out())
+      gene_sets <- lapply(gene_sets, function(s) s[!grepl(";[ud]{1}$", s)])
+      ## the scrub may leave a set with fewer than 2 ranked members: apply
+      ## the same rule as above and report its remaining ranked members.
+      ## Gene names with the suffix (and so their sets) are pathological, so
+      ## recount only the affected sets.
+      size0 <- vapply(gene_sets, length, integer(1), USE.NAMES = FALSE)
+      gene_sets <- lapply(gene_sets, function(s) {
+        if (length(s) < 2) character(0) else s
+      })
       tested <- names(gene_sets)[lengths(gene_sets, use.names = FALSE) > 0]
       if (length(tested) > 0) {
         tested <- tested[lengths(gene_sets[tested], use.names = FALSE) <= max_size]
