@@ -22,6 +22,14 @@ test_that(".ai_report_normheadings delegates heading spacing to omicsai", {
   expect_equal(.ai_report_normheadings(input), expected)
 })
 
+test_that(".pathways_is_term keeps the user's custom gene sets", {
+  terms <- c(
+    "GOBP:apoptosis", "HALLMARK:HYPOXIA", "CUSTOM:CUSTOM_AMR_RND_MEXAB_OPRM",
+    "TEST:random_geneset.1", "CUSTOMER:x"
+  )
+  expect_equal(.pathways_is_term(terms), c(TRUE, TRUE, TRUE, FALSE, FALSE))
+})
+
 test_that(".pathways_meta_fx recovers direction when meta.fx is NaN", {
   # Reproduces the GSEA "no enrichment" bug: meta.fx is NaN (member-gene average
   # undefined for sparse/multi-omics sets) while per-method effects exist.

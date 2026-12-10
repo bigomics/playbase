@@ -7,12 +7,13 @@
 # Pathway-enrichment AI report
 # =============================================================================
 
+# CUSTOM: the user's own GMT, which pgx.addGMT names CUSTOM:<name>.
 .pathways_is_term <- function(term) {
   grepl(
     paste0(
       "^(GOBP|GOMF|GOCC|GO_BP|GO_MF|GO_CC|PATHWAY|PATHWAY_REACTOME|",
       "PATHWAY_WIKI|PATHWAY_BIOPLANET|PATHWAY_NATURE|PATHWAY_PANTHER|",
-      "H|HALLMARK):"
+      "H|HALLMARK|CUSTOM):"
     ),
     term
   )
