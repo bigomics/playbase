@@ -112,6 +112,24 @@ test_that(".hpgsea_engine returns the fgsea-style columns in gene set order", {
   expect_equal(res, res2)
 })
 
+test_that("directional-suffix gene names do not disturb sizes", {
+  skip_if_not_installed("hpgsea")
+  x <- hpgsea_test_ranking()
+  gmt <- list(
+    TWO = c(x$genes[1], x$genes[2]),
+    ONE = x$genes[3],
+    SUFFIX = c("ODD;u", x$genes[4:10])
+  )
+  ## ;u/;d names make hpgsea read a directional set: the engine scrubs them,
+  ## keeps ONE untested with size 1, and still tests TWO and SUFFIX
+  res <- .hpgsea_engine(gmt, x$stats, nperm = 50, seed = 6)
+  expect_equal(res$size[res$pathway == "ONE"], 1L)
+  expect_equal(res$size[res$pathway == "TWO"], 2L)
+  expect_equal(res$size[res$pathway == "SUFFIX"], 7L)
+  expect_true(is.na(res$pval[res$pathway == "ONE"]))
+  expect_false(is.na(res$pval[res$pathway == "TWO"]))
+})
+
 test_that("leading edge uses the cumulative hit weight", {
   skip_if_not_installed("hpgsea")
   ## unequal weights: the peak must be where the cumulative weight reaches
