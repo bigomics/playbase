@@ -22,6 +22,28 @@ test_that(".ai_report_normheadings delegates heading spacing to omicsai", {
   expect_equal(.ai_report_normheadings(input), expected)
 })
 
+test_that(".pathways_is_term keeps the user's custom gene sets", {
+  terms <- c(
+    "GOBP:apoptosis", "HALLMARK:HYPOXIA", "CUSTOM:CUSTOM_AMR_RND_MEXAB_OPRM",
+    "TEST:random_geneset.1", "CUSTOMER:x"
+  )
+  expect_equal(.pathways_is_term(terms), c(TRUE, TRUE, TRUE, FALSE, FALSE))
+})
+
+test_that(".pathways_term_matrices keeps one row per term for any shape", {
+  meta <- function(fx) {
+    data.frame(meta.fx = fx, meta.q = fx / 10, row.names = c("CUSTOM:A", "TEST:x"))
+  }
+  slice <- list(meta = list(c1 = meta(c(1, 2)), c2 = meta(c(3, 4)), c3 = meta(c(5, 6))))
+  one_term <- .pathways_term_matrices(slice, c(TRUE, FALSE))
+  expect_equal(dim(one_term$fx), c(1L, 3L))
+  expect_equal(dimnames(one_term$q), list("CUSTOM:A", c("c1", "c2", "c3")))
+  expect_equal(one_term$fx[1, ], c(c1 = 1, c2 = 3, c3 = 5))
+
+  one_contrast <- .pathways_term_matrices(list(meta = slice$meta[1]), c(TRUE, TRUE))
+  expect_equal(dim(one_contrast$fx), c(2L, 1L))
+})
+
 test_that(".pathways_meta_fx recovers direction when meta.fx is NaN", {
   # Reproduces the GSEA "no enrichment" bug: meta.fx is NaN (member-gene average
   # undefined for sparse/multi-omics sets) while per-method effects exist.
