@@ -18,13 +18,14 @@
 #' @return A frame with the fgsea columns (\code{pathway}, \code{pval},
 #'   \code{padj}, \code{ES}, \code{NES}, \code{size}) plus \code{set_size},
 #'   \code{n_same_sign} and \code{n_as_extreme}, and a \code{leadingEdge}
-#'   column. The engine does not compute leading-edge genes, so that column
-#'   is NA.
+#'   column. \code{set_size} is the set size fgsea reported (the number of
+#'   set genes present in the ranking), the same number as \code{size}.
+#'   The engine does not compute leading-edge genes, so that column is NA.
 #'
 #' @noRd
 engine.gsea <- function(stats, gmt, nperm = 1000) {
   res <- suppressWarnings(gset.hpgsea.test(stats, gmt, nperm = nperm))
-  extra <- res[, c("set", "set_size", "n_same_sign", "n_as_extreme"), drop = FALSE]
+  extra <- res[, c("set", "size", "n_same_sign", "n_as_extreme"), drop = FALSE]
   res <- gset.hpgsea.as_fgsea(res)
   jj <- match(res$pathway, as.character(extra$set))
   out <- data.frame(
@@ -34,7 +35,7 @@ engine.gsea <- function(stats, gmt, nperm = 1000) {
     ES = res$ES,
     NES = res$NES,
     size = res$size,
-    set_size = extra$set_size[jj],
+    set_size = extra$size[jj],
     n_same_sign = extra$n_same_sign[jj],
     n_as_extreme = extra$n_as_extreme[jj],
     leadingEdge = rep(NA_character_, nrow(res)),
@@ -255,8 +256,9 @@ word.gsea <- function(terms) {
   word.gmt <- tapply(term.rep, unlist(term.words), list)
   rnk <- length(terms):1
   names(rnk) <- terms
-  input <- gset.hpgsea.inputs(word.gmt, rnk)
-  res <- gset.hpgsea.as_fgsea(gset.hpgsea.enrich(input$stats, input$gene_sets, nperm = 2500))
+  ## through test(): same NES scale (fgsea) as every other call site, and
+  ## NA rows for the words the engine cannot test
+  res <- gset.hpgsea.as_fgsea(gset.hpgsea.test(rnk, word.gmt, nperm = 2500))
   res <- res[order(res$pval), ]
   head(res)
 }

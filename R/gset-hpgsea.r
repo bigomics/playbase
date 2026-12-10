@@ -85,6 +85,15 @@ gset.hpgsea.enrich <- function(stats,
   if (!is.null(seed) && "seed" %in% names(formals(hpgsea::hpgsea))) {
     args$seed <- seed
   }
+  ## only the sets inside [minSize, maxSize] are testable: hpgsea aborts the
+  ## whole call on an out-of-range set, and one broad GO term in a real gmt
+  ## would otherwise cost every other set its result
+  size <- gset.hpgsea.sizes(gene_sets, stats)
+  testable <- size >= max(2L, as.integer(minSize)) & size <= max_size
+  if (!any(testable)) {
+    return(NULL)
+  }
+  args$gene_sets <- gene_sets[testable]
   rval <- tryCatch(
     do.call(hpgsea::hpgsea, args),
     error = function(e) {
@@ -219,7 +228,8 @@ gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
   )
   ## an empty engine result (all sets empty, a swallowed engine error or no
   ## rows back): return the empty frame instead of growing a 0-row frame
-  if (nrow(out) == 0L && length(input$gene_sets) > 0L) {
+  if (is.null(out) || nrow(out) == 0L) {
+    ## all sets empty, a swallowed engine error, or no set testable
     return(gset.hpgsea.empty())
   }
   out$size <- gset.hpgsea.sizes(input$gene_sets, input$stats)
@@ -333,10 +343,12 @@ gset.hpgsea.inputs <- function(gene_sets, stats) {
     }
     idx <- Matrix::which(mat != 0, arr.ind = TRUE)
     if (nrow(idx) > 0) {
-      ## factor() so all-zero columns are kept as empty sets, in order
+      ## factor() so all-zero columns are kept as empty sets, in order:
+      ## tapply() fills groups without observations with `default`
       gene_sets <- tapply(
         as.character(rownames(mat)[idx[, 1]]), factor(idx[, 2], seq_len(ncol(mat))),
-        list
+        list,
+        default = character(0)
       )
     } else {
       gene_sets <- stats::setNames(
