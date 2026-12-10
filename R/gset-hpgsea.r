@@ -335,9 +335,13 @@ gset.hpgsea.inputs <- function(gene_sets, stats) {
         list
       )
     } else {
-      gene_sets <- lapply(seq_len(ncol(mat)), function(i) character(0))
+      gene_sets <- stats::setNames(
+        lapply(seq_len(ncol(mat)), function(i) character(0)),
+        colnames(mat)
+      )
     }
-    names(gene_sets) <- colnames(mat)
+    ## names through the group indices, as mat2gmt() does
+    names(gene_sets) <- colnames(mat)[as.integer(names(gene_sets))]
   }
   if (!is.list(gene_sets)) {
     stop("gene_sets must be a list or a gene-set matrix")

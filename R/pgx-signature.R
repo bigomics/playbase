@@ -472,7 +472,10 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
     cat("[pgx.addEnrichmentSignaturesH5] starting pre-ranked GSEA for", length(gmt), "gene sets...")
     i <- 1
     F1 <- lapply(colnames(X), function(i) {
+      ## X[, i] drops the row names: take the genes explicitly, the engine
+      ## matches gene sets to statistics by name
       xi <- X[, i]
+      xi <- stats::setNames(as.numeric(xi), rownames(X))
       xi <- xi[!is.na(xi)]
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))

@@ -616,7 +616,8 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   gsea <- list()
   k <- colnames(W)[1]
   for (k in colnames(W)) {
-    w <- W[, k]
+    ## W[, k] drops the row names (features); the engine matches by name
+    w <- stats::setNames(as.numeric(W[, k]), rownames(W))
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
     ## nperm as fgsea's 1e6 always did: BH-adjusting thousands of sets
@@ -649,7 +650,7 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
       padj = as.numeric(gsea[[i]]$adj_p_value),
       ## the set size, not the per-data-type cell: sizes is one column per
       ## data type (the set's genes in each view of a multi-omics ranking)
-      size = as.integer(rowSums(sizes, na.rm = TRUE)),
+      size = as.integer(rowSums(sizes, na.rm = TRUE))[i],
       row.names = sets0,
       stringsAsFactors = FALSE
     )
