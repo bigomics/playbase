@@ -607,7 +607,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   topsel <- head(unique(as.vector(t(topsel))), ntop)
   topsets <- rownames(gse$rho)[topsel]
 
-  ## compute fGSEA. This could be replaced by faster implementation
+  ## compute fast pre-ranked GSEA (hpgsea engine). fgsea's leading-edge
+  ## genes are not computed; as with fgseaSimple(), no leadingEdge column
+  ## is returned.
   topGMT <- GMT1[, topsets]
   gmt <- mat2gmt(topGMT)
   info("[pgx.add_GMT] Performing fGSEA...")
@@ -617,23 +619,33 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     w <- W[, k]
     w <- w + 1e-4 * rnorm(length(w))
     w <- normalize_multirank(w)
-    enr <- fgsea::fgsea(gmt, stats = w)
-    enr <- data.frame(enr)
-    rownames(enr) <- enr$pathway
+    enr <- suppressWarnings(gset.hpgsea.test(w, gmt, nperm = 1000))
     gsea[[k]] <- enr
   }
-  # align results
-  gsea <- lapply(gsea, function(x) x[rownames(gsea[[1]]), ])
+  # align results, in the set order of the first factor
+  sets0 <- rownames(gsea[[1]])
+  gsea <- lapply(gsea, function(x) x[sets0, , drop = FALSE])
 
   ## make table
   dtype <- sub(":.*", "", rownames(topGMT))
   sizes <- tapply(1:nrow(topGMT), dtype, function(ii) Matrix::colSums(topGMT[ii, , drop = FALSE] != 0))
   sizes <- do.call(cbind, sizes)
-  sizes <- sizes[rownames(gsea[[1]]), ]
+  ## sets without genes in the ranking keep size zero
+  if (is.null(dim(sizes))) sizes <- matrix(sizes, nrow = length(sizes))
+  rownames(sizes) <- make.unique(as.character(colnames(topGMT)), sep = "..")
+  sizes <- sizes[sets0, , drop = FALSE]
+  sizes[is.na(sizes)] <- 0L
   for (i in 1:length(gsea)) {
-    gsea[[i]]$size <- sizes
-    gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size", "leadingEdge")]
-    gsea[[i]] <- data.frame(lapply(gsea[[i]], as.matrix), check.names = FALSE)
+    ## one row per set, named by the set. as with fgseaSimple(), there is
+    ## no leadingEdge column
+    gsea[[i]] <- data.frame(
+      pathway = sets0,
+      NES = as.numeric(gsea[[i]]$NES),
+      pval = as.numeric(gsea[[i]]$p_value),
+      padj = as.numeric(gsea[[i]]$adj_p_value),
+      size = as.integer(sizes),
+      stringsAsFactors = FALSE
+    )
   }
 
   ## extract rho, pval and qval

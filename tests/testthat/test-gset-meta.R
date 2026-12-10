@@ -142,3 +142,25 @@ test_that("gene-set statistics are unchanged when methods are given", {
   )
   expect_equal(sum(res2$matrices$rnkcorr), 0.0872114636966989, tolerance = 0.1)
 })
+
+#' Issue #577: the "fgsea" method keeps its output slot and column layout
+#' (score, p.value, q.value, SIZE, LEADING GENES) on the hpgsea engine.
+#' hpgsea does not compute leading-edge genes, so that column is NA.
+test_that("the fgsea method keeps its gene-set table layout", {
+  skip_if_not_installed("hpgsea")
+  fix <- gset_test_fixture()
+  res <- run_gset_test(fix, methods = "fgsea")
+
+  expect_named(res$sig.counts, "fgsea")
+  expect_named(res$outputs, "fgsea")
+  tab <- res$outputs$fgsea[[1]]
+  expect_equal(dim(tab), c(ncol(fix$G), 5L))
+  expect_equal(colnames(tab), c("score", "p.value", "q.value", "SIZE", "LEADING GENES"))
+  expect_equal(rownames(tab), colnames(fix$G))
+  expect_equal(tab$SIZE, as.integer(Matrix::colSums(fix$G != 0)))
+  expect_false(any(is.na(tab$score)))
+  expect_false(any(is.na(tab$p.value)))
+  expect_true(all(tab$p.value >= 0 & tab$p.value <= 1))
+  expect_true(all(tab[["LEADING GENES"]] %in% NA))
+  expect_equal(rownames(res$timings), "fgsea")
+})

@@ -72,6 +72,7 @@ scan_packages <- function(path='R') {
   add_github("GfellerLab/EPIC")
   add_github("broadinstitute/infercnv@infercnv-v1.3.3")
   add_github("GfellerLab/SuperCell")
+  add_github("pnnl/hpgsea")
   add_github("linxihui/NNLM")
   add_github("Coolgenome/iTALK")
   add_github("wt2015-github/FastGGM")

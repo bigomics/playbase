@@ -8,6 +8,41 @@
 ## ---------------------------------------------------------------
 
 
+#' Run the gene-set engine for the word cloud, with fgsea-style columns
+#'
+#' @param stats Named gene statistic (the word-incidence gene sets are
+#'   matched to it by name).
+#' @param gmt Named list of gene sets per word.
+#' @param nperm Number of permutations.
+#'
+#' @return A frame with the fgsea columns (\code{pathway}, \code{pval},
+#'   \code{padj}, \code{ES}, \code{NES}, \code{size}) plus \code{set_size},
+#'   \code{n_same_sign} and \code{n_as_extreme}, and a \code{leadingEdge}
+#'   column. The engine does not compute leading-edge genes, so that column
+#'   is NA.
+#'
+#' @noRd
+engine.gsea <- function(stats, gmt, nperm = 1000) {
+  res <- suppressWarnings(gset.hpgsea.test(stats, gmt, nperm = nperm))
+  extra <- res[, c("set", "set_size", "n_same_sign", "n_as_extreme"), drop = FALSE]
+  res <- gset.hpgsea.as_fgsea(res)
+  jj <- match(res$pathway, as.character(extra$set))
+  out <- data.frame(
+    pathway = res$pathway,
+    pval = res$pval,
+    padj = res$padj,
+    ES = res$ES,
+    NES = res$NES,
+    size = res$size,
+    set_size = extra$set_size[jj],
+    n_same_sign = extra$n_same_sign[jj],
+    n_as_extreme = extra$n_as_extreme[jj],
+    leadingEdge = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  out[order(out$padj, out$pathway), , drop = FALSE]
+}
+
 #' @title Calculate word frequencies for word cloud
 #'
 #' @param pgx A PGX object
@@ -104,12 +139,12 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
-  suppressWarnings(res <- fgsea::fgseaSimple(gmt, rms.FC, nperm = 1000))
-  res$leadingEdge <- sapply(res$leadingEdge, paste, collapse = "//")
+  res <- engine.gsea(rms.FC, gmt, nperm = 1000)
   colnames(res)[1] <- "word"
 
   ## --------- only significant and positive
-  res <- res[(res$padj < 1 & res$NES > 0), ]
+  keep <- !is.na(res$padj) & res$padj < 1 & !is.na(res$NES) & res$NES > 0
+  res <- res[keep, , drop = FALSE]
   res <- res[order(-abs(res$NES)), ]
 
   ## now compute significant terms for all contrasts
@@ -119,9 +154,8 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
     names(fc) <- rownames(W)
     fc <- fc + 0.01 * stats::rnorm(length(fc))
     gmt1 <- gmt[as.character(res$word)]
-    res1 <- fgsea::fgseaSimple(gmt1, fc, nperm = 1000)
-    res1$leadingEdge <- sapply(res1$leadingEdge, paste, collapse = "//")
-
+    res1 <- engine.gsea(fc, gmt1, nperm = 1000)
+    res1 <- res1[match(res$word, res1$pathway), , drop = FALSE]
     colnames(res1)[1] <- "word"
     all.gsea[[colnames(S)[i]]] <- res1
   }
@@ -220,7 +254,8 @@ word.gsea <- function(terms) {
   word.gmt <- tapply(term.rep, unlist(term.words), list)
   rnk <- length(terms):1
   names(rnk) <- terms
-  res <- fgsea::fgsea(word.gmt, rnk)
+  input <- gset.hpgsea.inputs(word.gmt, rnk)
+  res <- gset.hpgsea.as_fgsea(gset.hpgsea.enrich(input$stats, input$gene_sets, nperm = 1000))
   res <- res[order(res$pval), ]
   head(res)
 }

@@ -116,8 +116,6 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
 #'
 #' @export
 pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm = 10000) {
-  bpparam <- BiocParallel::MulticoreParam(2)
-
   if (is.null(names(fc))) stop("fc must have names")
   ## mouse... mouse...
   names(fc) <- toupper(names(fc))
@@ -143,18 +141,21 @@ pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm 
   colnames(sig100.dn) <- cn[sel.idx]
 
   ## ------------------------------------------------------------
-  ## Test signatures using fGSEA (this is pretty fast. amazing.)
+  ## Test signatures using fast pre-ranked GSEA (hpgsea engine)
   ## ------------------------------------------------------------
   ## combine up/down into one (unsigned GSEA test)
   system.time({
     gmt <- rbind(sig100.up, sig100.dn)
     gmt <- unlist(apply(gmt, 2, list), recursive = FALSE)
     names(gmt) <- colnames(sig100.up)
-    res <- fgsea::fgseaSimple(gmt, abs(fc), nperm = nperm, scoreType = "pos", BPPARAM = bpparam)
+    ## fgsea's scoreType = "pos" (ES only over the positive ranks of the
+    ## absolute statistic) is hpgsea's one-sided "greater" alternative.
+    res <- gset.hpgsea.as_fgsea(gset.hpgsea.test(abs(fc), gmt,
+      nperm = nperm, alternative = "greater"
+    ))
   })
 
   res$ES <- NULL
-  res$leadingEdge <- NULL
   res$pval <- NULL
 
   ## --------------------------------------------------
@@ -468,7 +469,7 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
   rhdf5::h5write(names(gmt), h5.file, "enrichment/genesets")
 
   if ("gsea" %in% methods) {
-    cat("[pgx.addEnrichmentSignaturesH5] starting fGSEA for", length(gmt), "gene sets...")
+    cat("[pgx.addEnrichmentSignaturesH5] starting pre-ranked GSEA for", length(gmt), "gene sets...")
     i <- 1
     F1 <- lapply(colnames(X), function(i) {
       xi <- X[, i]
@@ -476,11 +477,9 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))
       suppressMessages(suppressWarnings(
-        res1 <- fgsea::fgseaSimple(gmt, xi, nperm = 10000, nproc = 1)
+        res1 <- gset.hpgsea.test(xi, gmt, nperm = 10000)
       ))
-      r <- res1$NES
-      names(r) <- res1$pathway
-      r
+      res1$NES
     })
     F1 <- do.call(cbind, F1)
     F1 <- F1[match(names(gmt), rownames(F1)), , drop = FALSE]

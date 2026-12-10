@@ -121,7 +121,8 @@ The gene modules are as follows:
 - deseq2.wald
 - deseq2.lrt
 
-The geneset methods are as follows:
+The geneset methods are as follows (the `fgsea` method runs on the
+[hpGSEA](https://github.com/pnnl/hpgsea) pre-ranked GSEA engine):
 
 - fisher
 - gsva
