@@ -632,7 +632,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   sizes <- do.call(cbind, sizes)
   ## sets without genes in the ranking keep size zero
   if (is.null(dim(sizes))) sizes <- matrix(sizes, nrow = length(sizes))
-  rownames(sizes) <- make.unique(as.character(colnames(topGMT)), sep = "..")
+  ## cbind labels the rows with the set names; its row order is the order
+  ## of the data types (tapply sorts them), not that of colnames(topGMT)
+  if (is.null(rownames(sizes))) rownames(sizes) <- make.unique(as.character(colnames(topGMT)), sep = "..")
   sizes <- sizes[sets0, , drop = FALSE]
   sizes[is.na(sizes)] <- 0L
   for (i in 1:length(gsea)) {

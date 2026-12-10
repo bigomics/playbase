@@ -479,7 +479,7 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
       suppressMessages(suppressWarnings(
         res1 <- gset.hpgsea.test(xi, gmt, nperm = 10000)
       ))
-      res1$NES
+      stats::setNames(res1$NES, res1$set)
     })
     F1 <- do.call(cbind, F1)
     F1 <- F1[match(names(gmt), rownames(F1)), , drop = FALSE]

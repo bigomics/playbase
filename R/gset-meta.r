@@ -330,20 +330,31 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
-      tt <- system.time(
-        ## minSize 1 as before: fGSEA tested single-gene sets too. The
-        ## engine itself needs min_size >= 2, so such sets get NA rows.
-        ## NES is rescaled to fgsea's normalisation (gset.hpgsea.test()).
-        ## the ranking is already checked above: do not pad the sets back.
+      tt <- system.time({
+        ## the engine needs min_size >= 2, like fgsea's default: sets with a
+        ## single gene are not tested (no row, as before)
         output <- gset.hpgsea.test(rnk, gmt,
-          nperm = 10000, minSize = 1, maxSize = 9999, pad = FALSE
+          nperm = 10000, minSize = 2, maxSize = 9999
         )
-      )
-      timings <- rbind(timings, c("fgsea", tt))
+        timings <- rbind(timings, c("fgsea", tt))
+      })
+      ## the reshape below indexes every method's rows by gmt names: keep
+      ## the sets the engine tested (a set with one gene or no gene in the
+      ## ranking is untested, not a result of NA; one that only hits the
+      ## caller's maxSize keeps its NA row), at their gmt row names, with
+      ## the engine's own order (by p-value). Duplicate rows are dropped
+      ## with the name, as mat2gmt() already deduplicates the gmt
+      tested <- as.character(output$set)
+      jj <- match(tested, names(gmt))
+      keep <- !is.na(jj) & !duplicated(jj)
+      output <- output[keep, , drop = FALSE]
+      rownames(output) <- names(gmt)[jj[keep]]
+      ## SIZE is the number of set genes present in the ranking
+      output$size <- gset.hpgsea.sizes(gmt, rnk)[jj[keep]]
       ## hpgsea does not compute leading-edge genes: keep the column, as
       ## NA, so the column layout of this method does not change
-      output$leadingEdge <- NA
-      output <- output[, c("NES", "p_value", "adj_p_value", "size", "leadingEdge")]
+      if (nrow(output) > 0) output$leadingEdge <- NA
+      output <- as.data.frame(output[, c("NES", "p_value", "adj_p_value", "size", "leadingEdge")])
       colnames(output) <- c("score", "p.value", "q.value", "SIZE", "LEADING GENES")
       res[["fgsea"]] <- output
     }

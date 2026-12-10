@@ -63,9 +63,12 @@ gset.hpgsea.enrich <- function(stats,
   if (length(gene_sets) == 0) {
     return(gset.hpgsea.empty())
   }
-  nms <- names(gene_sets)
-  if (is.null(nms)) nms <- rep("", length(gene_sets))
-  names(gene_sets) <- make.unique(as.character(nms), sep = "..")
+  ## unmatched input sets (by name, like the caller) are padded with NA
+  provided <- names(gene_sets)
+  if (is.null(provided)) provided <- rep("", length(gene_sets))
+  provided <- as.character(provided)
+  nms <- gset.hpgsea_names(provided)
+  names(gene_sets) <- nms
 
   rval <- tryCatch(
     hpgsea::hpgsea(
@@ -92,9 +95,22 @@ gset.hpgsea.enrich <- function(stats,
     }
   )
   if (is.null(rval) || !is.data.frame(rval) || nrow(rval) == 0) {
-    return(gset.hpgsea.empty())
+    rval <- gset.hpgsea.empty()
   }
-  as.data.frame(rval, stringsAsFactors = FALSE)
+  rval <- as.data.frame(rval, stringsAsFactors = FALSE)
+  ## the engine only returns the sets it tested: give the other input sets
+  ## their own NA row (as fgsea's per-set output did), matched by name
+  jj <- match(nms, as.character(rval$set))
+  out <- gset.hpgsea.empty()
+  out <- out[rep(NA_integer_, max(1L, length(nms))), , drop = FALSE]
+  rownames(out) <- NULL
+  out$set <- nms
+  kk <- which(!is.na(jj))
+  for (col in setdiff(colnames(out), "set")) {
+    out[[col]][kk] <- rval[[col]][jj[kk]]
+  }
+  out <- out[, colnames(gset.hpgsea.empty()), drop = FALSE]
+  out
 }
 
 #' Empty result frame matching the shape of gset.hpgsea.enrich()
@@ -115,7 +131,8 @@ gset.hpgsea.empty <- function() {
 #' @return The same frame, sorted by p-value, with \code{set},
 #'   \code{set_size}, \code{p_value} and \code{adj_p_value} renamed to
 #'   \code{pathway}, \code{size}, \code{pval} and \code{padj}, the names
-#'   callers already use for the \code{"fgsea"} method.
+#'   callers already use for the \code{"fgsea"} method. \code{pval} is the
+#'   engine's own \code{p_value} (never recomputed here).
 #'
 #' @details The leading-edge gene lists of fgsea are not produced by the
 #'   hpgsea engine without extra computation over the permutations, so this
@@ -132,10 +149,11 @@ gset.hpgsea.as_fgsea <- function(res) {
   }
   out <- as.data.frame(out)
   ## a fresh frame with the fgsea types: assigning into the engine frame
-  ## can keep integer types (e.g. when every subset p-value is 0 or 1)
+  ## can keep integer types (the frame is built row by row as values come
+  ## in, e.g. when every subset p-value turns out to be 0 or 1)
   res <- data.frame(
     pathway = as.character(out$set),
-    pval = as.numeric(out$n_as_extreme) / as.numeric(out$n_same_sign),
+    pval = as.numeric(out$p_value),
     padj = as.numeric(out$adj_p_value),
     ES = as.numeric(out$ES),
     NES = as.numeric(out$NES),
@@ -158,23 +176,26 @@ gset.hpgsea.as_fgsea <- function(res) {
 #'   to fgsea's normalisation with \code{gset.hpgsea.nes_fgsea_scale()}, so
 #'   a caller that ranks or scores on NES keeps the scale it had with fgsea.
 #'   The rescale is approximate: see \code{gset.hpgsea.nes_fgsea_scale()}.
-#' @param pad Logical. If \code{TRUE} (default), return one row per input
-#'   gene set (sets without genes in the ranking get \code{NA}). If
-#'   \code{FALSE}, return only the tested sets, as the engine does.
+#' @param pad Logical. \code{TRUE} (default) keeps one row per input gene
+#'   set, with \code{NA} statistics for the sets the engine could not test,
+#'   as fgsea did. \code{FALSE} returns only the tested sets.
 #' @param add_leadingEdge Logical. If \code{TRUE}, add a
-#'   \code{leadingEdge} column of empty lists, so a caller that used to keep
-#'   fgsea's leading-edge genes can keep the column and leave it absent
-#'   explicitly. Default \code{FALSE}.
+#'   \code{leadingEdge} column, so a caller that used to read fgsea's
+#'   leading-edge genes gets a column instead of an error. The hpgsea
+#'   engine does not compute them, so it holds \code{NA}.
 #'
 #' @return All columns of \code{gset.hpgsea.enrich()} plus \code{size}
-#'   (the number of set genes present in the ranking), with one row per
-#'   gene set of \code{gene_sets}, in its order and with its names as
-#'   \code{rownames}. Sets that were outside \code{[minSize, maxSize]} or
-#'   without genes in the ranking get \code{NA} statistics, as in fgsea.
+#'   (the number of set genes present in the ranking), one row per input gene
+#'   set in input order, with the set names as \code{row.names} (made
+#'   unique) and in the \code{set} column. Sets outside
+#'   \code{[minSize, maxSize]}, with a single gene or without genes in the
+#'   ranking have \code{NA} statistics: no result is made up for them.
 #'
 #' @details fgsea matches gene sets and statistics by position; this
-#'   converts both to name matching, and restores the per-set row order
-#'   the callers rely on.
+#'   converts both to name matching. Unnamed and duplicated gene-set names
+#'   are made unique (as the engine does for its own run) and results are
+#'   mapped back to the caller's sets by name, never by position, so a set
+#'   the engine drops never shifts the statistics onto another set.
 #'
 #' @noRd
 gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
@@ -184,161 +205,25 @@ gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
                              pad = TRUE,
                              add_leadingEdge = FALSE) {
   input <- gset.hpgsea.inputs(gene_sets, stats)
-  input$names.used <- gset.hpgsea.names_used(input$gene_sets)
-  res <- gset.hpgsea.enrich(input$stats, input$gene_sets,
+  sets0 <- as.character(names(input$gene_sets))
+  ## enrich() already keeps one row per input set, in input order (no
+  ## second engine call here: the compile of this function must stay simple)
+  out <- gset.hpgsea.enrich(input$stats, input$gene_sets,
     nperm = nperm, minSize = minSize, maxSize = maxSize, seed = seed,
     alternative = alternative
   )
-  sizes <- gset.hpgsea.sizes(input$gene_sets, input$stats)
-  names(sizes) <- as.character(names(input$gene_sets))
-  ## sets the engine cannot test (fewer than 2 genes, or no genes left
-  ## after the [minSize, maxSize] filter) keep NA
-  if (length(sizes) > 0 && isTRUE(input$names.used)) sizes <- unname(sizes)
+  out$size <- gset.hpgsea.sizes(input$gene_sets, input$stats)
+  ## logical row selection (never integer indices: an empty selection must
+  ## keep the columns)
   if (!isTRUE(pad)) {
-    if (is.null(res) || nrow(res) == 0) {
-      out <- res
-    } else if (isTRUE(input$names.used)) {
-      out <- res
-      out$size <- sizes[seq_len(nrow(res))]
-    } else {
-      out <- res[match(res$set, as.character(names(input$gene_sets))), , drop = FALSE]
-      out$size <- sizes[as.character(out$set)]
-    }
-    if (isTRUE(fgsea.scale)) out$NES <- gset.hpgsea.nes_fgsea_scale(out)
-    if (isTRUE(add_leadingEdge)) out$leadingEdge <- list(NULL)[rep(1L, nrow(out))]
-    rownames(out) <- out$set
-    return(out)
+    out <- out[!is.na(out$p_value), , drop = FALSE]
   }
-  if (is.null(res) || nrow(res) == 0) {
-    ## no set could be tested at minSize: return the sets that are within
-    ## [minSize, maxSize] with NA statistics (fgsea's behaviour)
-    keep <- sizes >= max(2, minSize) & sizes <= maxSize
-    input$gene_sets <- input$gene_sets[keep]
-    sizes <- sizes[keep]
-    res <- NULL
-  }
-  out <- gset.hpgsea.align(res, input$gene_sets, names.used = input$names.used)
-  ## also when no set could be tested: keep the engine's columns
-  out <- out[, c(
-    "set", "set_size", "ES", "NES", "n_same_sign", "n_as_extreme",
-    "p_value", "adj_p_value"
-  )]
-  out$size <- sizes
+  out$set <- sets0
   if (isTRUE(fgsea.scale)) out$NES <- gset.hpgsea.nes_fgsea_scale(out)
   if (isTRUE(add_leadingEdge)) out$leadingEdge <- list(NULL)[rep(1L, nrow(out))]
-  rownames(out) <- out$set
+  ## row names: the set names, made unique (duplicates are allowed)
+  rownames(out) <- make.unique(as.character(out$set))
   out
-}
-
-#' Reorder hpgsea results to a fixed gene-set list
-#'
-#' @param res A result frame returned by \code{gset.hpgsea.enrich()}.
-#' @param gene_sets Named list of gene sets used to produce \code{res};
-#'   its names and order define the row order of the output.
-#' @param names.used Logical. \code{TRUE} when the engine had to rename the
-#'   sets (empty or duplicated names) and \code{res} is therefore matched
-#'   by position, not by name.
-#'
-#' @return A frame with the same columns as \code{res} and one row per gene
-#'   set of \code{gene_sets}, in that order. Sets that were tested keep
-#'   their statistics; sets outside \code{[minSize, maxSize]} or without
-#'   genes in the ranking get \code{NA} statistics, as in fgsea.
-#'
-#' @noRd
-gset.hpgsea.align <- function(res, gene_sets, names.used = FALSE) {
-  sets <- names(gene_sets)
-  if (is.null(sets)) sets <- rep("", length(gene_sets))
-  sets <- as.character(sets)
-  if (any(!nzchar(sets) | duplicated(sets))) {
-    ## unnamed or duplicated sets cannot be matched back by name
-    sets <- make.unique(sets, sep = "..")
-  }
-  out <- gset.hpgsea.empty()
-  ## zero-row frames lose their columns when subset; keep them here
-  out <- out[rep(NA_integer_, max(1L, length(sets))), , drop = FALSE]
-  if (length(sets) == 0) {
-    return(out[0, , drop = FALSE])
-  }
-  rownames(out) <- NULL
-  out$set <- sets
-  if (!is.null(res) && nrow(res) > 0) {
-    ## with names.used, the engine ran on its own (uniquified) set names
-    jj <- if (isTRUE(names.used)) {
-      if (nrow(res) == length(sets)) seq_along(sets) else rep(NA_integer_, length(sets))
-    } else {
-      match(out$set, as.character(res$set))
-    }
-    kk <- which(!is.na(jj))
-    for (col in intersect(colnames(out), colnames(res))) {
-      out[[col]][kk] <- res[[col]][jj[kk]]
-    }
-  }
-  out
-}
-
-#' Convert fgsea-style inputs to the hpgsea input format
-#'
-#' @param gene_sets Gene sets as a named list of character vectors (a gmt
-#'   list) or as a gene-set matrix, binary or not, with genes in rows and
-#'   gene sets in columns.
-#' @param stats Gene-level statistic. A named numeric vector, or a
-#'   one-column matrix/data.frame (e.g. the output of
-#'   \code{limma::topTable()}) whose first column is taken.
-#'
-#' @return A list with \code{stats} (a named numeric vector without
-#'   missing values and with unique names) and \code{gene_sets} (a named
-#'   list of character vectors). Matrix gene-set membership is taken as
-#'   the non-zero entries.
-#'
-#' @details fgsea accepts matrices for both arguments and matches them by
-#'   position, whereas hpgsea matches gene sets to statistics by name. This
-#'   function performs that conversion so the callers do not have to.
-#'
-#' @noRd
-gset.hpgsea.inputs <- function(gene_sets, stats) {
-  ## --- gene sets
-  if (is.matrix(gene_sets) || is.data.frame(gene_sets)) {
-    mat <- as.matrix(gene_sets)
-    if (is.null(colnames(mat))) {
-      stop("gene-set matrix must have named columns (gene set names)")
-    }
-    if (is.null(rownames(mat))) {
-      ## a positional match cannot be preserved without gene names
-      stop("gene-set matrix must have named rows (gene names)")
-    }
-    idx <- Matrix::which(mat != 0, arr.ind = TRUE)
-    if (nrow(idx) > 0) {
-      gene_sets <- tapply(as.character(rownames(mat)[idx[, 1]]), idx[, 2], list)
-      names(gene_sets) <- colnames(mat)[as.integer(names(gene_sets))]
-    } else {
-      gene_sets <- stats::setNames(
-        lapply(seq_len(ncol(mat)), function(i) character(0)),
-        colnames(mat)
-      )
-    }
-  }
-  if (!is.list(gene_sets)) {
-    stop("gene_sets must be a list or a gene-set matrix")
-  }
-  if (is.null(names(gene_sets))) {
-    gene_sets <- stats::setNames(gene_sets, rep("", length(gene_sets)))
-  }
-  nms <- as.character(names(gene_sets))
-  keep <- !duplicated(nms)
-  gene_sets <- gene_sets[keep]
-  names(gene_sets) <- nms[keep]
-
-  ## --- statistics
-  if (is.matrix(stats) || is.data.frame(stats)) {
-    if (ncol(stats) < 1) stop("stats must have at least one column")
-    stats <- stats[, 1]
-  }
-  gn <- names(stats)
-  stats <- as.numeric(stats)
-  if (is.null(gn)) stop("stats must be a named numeric vector")
-  keep <- !is.na(stats) & !is.na(gn) & nzchar(gn) & !duplicated(gn)
-  stats <- stats::setNames(stats[keep], gn[keep])
-  list(stats = stats, gene_sets = gene_sets)
 }
 
 #' Number of gene-set genes present in the ranking
@@ -347,6 +232,21 @@ gset.hpgsea.sizes <- function(gene_sets, stats) {
   as.integer(vapply(gene_sets, function(g) {
     length(unique(as.character(g[!is.na(g) & nzchar(g) & g %in% names(stats)])))
   }, integer(1)))
+}
+
+#' Unique set names used for the engine run
+#'
+#' @param nms Character vector of gene-set names, possibly empty or
+#'   duplicated.
+#'
+#' @return \code{make.unique(nms)} (\code{".."} separator), the names
+#'   \code{gset.hpgsea.enrich()} gives the sets before calling the engine.
+#'   Both sides derive the names the same way, so results can be mapped
+#'   back to the caller's names by name, never by position.
+#'
+#' @noRd
+gset.hpgsea_names <- function(nms) {
+  make.unique(as.character(nms), sep = "..")
 }
 
 #' Rescale the engine's NES to the fgsea normalisation
@@ -384,16 +284,66 @@ gset.hpgsea.nes_fgsea_scale <- function(res) {
   nes
 }
 
-#' Whether the engine has to rename the gene sets before testing
+
+#' Convert fgsea-style inputs to the hpgsea input format
 #'
-#' @param gene_sets Named list of gene sets, as produced by
-#'   \code{gset.hpgsea.inputs()}.
+#' @param gene_sets Gene sets as a named list of character vectors (a gmt
+#'   list) or as a gene-set matrix, binary or not, with genes in rows and
+#'   gene sets in columns.
+#' @param stats Gene-level statistic. A named numeric vector, or a
+#'   one-column matrix/data.frame (e.g. the output of
+#'   \code{limma::topTable()}) whose first column is taken.
 #'
-#' @return \code{TRUE} when the names are empty or duplicated; the engine
-#'   then runs on its own \code{make.unique()} names and the results must
-#'   be aligned to the input sets by position instead of by name.
+#' @return A list with \code{stats} (a named numeric vector without
+#'   missing values and with unique names) and \code{gene_sets} (a named
+#'   list of character vectors, keeping every input set: unnamed or
+#'   duplicated names are resolved later, in \code{gset.hpgsea.test()}).
+#'   Matrix gene-set membership is taken as the non-zero entries.
+#'
+#' @details fgsea accepts matrices for both arguments and matches them by
+#'   position, whereas hpgsea matches gene sets to statistics by name. This
+#'   function performs that conversion so the callers do not have to.
+#'
 #' @noRd
-gset.hpgsea.names_used <- function(gene_sets) {
-  nms <- names(gene_sets)
-  is.null(nms) || anyDuplicated(nms) > 0L || any(!nzchar(nms))
+gset.hpgsea.inputs <- function(gene_sets, stats) {
+  ## --- gene sets
+  if (is.matrix(gene_sets) || is.data.frame(gene_sets)) {
+    mat <- as.matrix(gene_sets)
+    if (is.null(colnames(mat))) {
+      stop("gene-set matrix must have named columns (gene set names)")
+    }
+    if (is.null(rownames(mat))) {
+      ## a positional match cannot be preserved without gene names
+      stop("gene-set matrix must have named rows (gene names)")
+    }
+    idx <- Matrix::which(mat != 0, arr.ind = TRUE)
+    if (nrow(idx) > 0) {
+      gene_sets <- tapply(as.character(rownames(mat)[idx[, 1]]), idx[, 2], list)
+      names(gene_sets) <- colnames(mat)[as.integer(names(gene_sets))]
+    } else {
+      gene_sets <- stats::setNames(
+        lapply(seq_len(ncol(mat)), function(i) character(0)),
+        colnames(mat)
+      )
+    }
+  }
+  if (!is.list(gene_sets)) {
+    stop("gene_sets must be a list or a gene-set matrix")
+  }
+  if (is.null(names(gene_sets))) {
+    gene_sets <- stats::setNames(gene_sets, rep("", length(gene_sets)))
+  }
+  names(gene_sets) <- as.character(names(gene_sets))
+
+  ## --- statistics
+  if (is.matrix(stats) || is.data.frame(stats)) {
+    if (ncol(stats) < 1) stop("stats must have at least one column")
+    stats <- stats[, 1]
+  }
+  gn <- names(stats)
+  stats <- as.numeric(stats)
+  if (is.null(gn)) stop("stats must be a named numeric vector")
+  keep <- !is.na(stats) & !is.na(gn) & nzchar(gn) & !duplicated(gn)
+  stats <- stats::setNames(stats[keep], gn[keep])
+  list(stats = stats, gene_sets = gene_sets)
 }
