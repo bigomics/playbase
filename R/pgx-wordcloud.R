@@ -37,7 +37,7 @@ engine.gsea <- function(stats, gmt, nperm = 1000) {
     set_size = extra$set_size[jj],
     n_same_sign = extra$n_same_sign[jj],
     n_as_extreme = extra$n_as_extreme[jj],
-    leadingEdge = NA_character_,
+    leadingEdge = rep(NA_character_, nrow(res)),
     stringsAsFactors = FALSE
   )
   out[order(out$padj, out$pathway), , drop = FALSE]

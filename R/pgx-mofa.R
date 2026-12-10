@@ -647,7 +647,9 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
       NES = as.numeric(gsea[[i]]$NES),
       pval = as.numeric(gsea[[i]]$p_value),
       padj = as.numeric(gsea[[i]]$adj_p_value),
-      size = as.integer(sizes),
+      ## the set size, not the per-data-type cell: sizes is one column per
+      ## data type (the set's genes in each view of a multi-omics ranking)
+      size = as.integer(rowSums(sizes, na.rm = TRUE)),
       row.names = sets0,
       stringsAsFactors = FALSE
     )

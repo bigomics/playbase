@@ -49,7 +49,7 @@ gset.hpgsea.enrich <- function(stats,
                                alternative = "two.sided",
                                seed = NULL) {
   max_size <- if (is.infinite(maxSize)) .Machine$integer.max else as.integer(maxSize)
-  if (!is.list(gene_sets) || length(gene_sets) == 0) {
+  if ((!is.list(gene_sets) && !is.matrix(gene_sets)) || length(gene_sets) == 0) {
     return(gset.hpgsea.empty())
   }
   inp <- gset.hpgsea.inputs(gene_sets, stats)
@@ -350,7 +350,10 @@ gset.hpgsea.inputs <- function(gene_sets, stats) {
   ## --- statistics
   if (is.matrix(stats) || is.data.frame(stats)) {
     if (ncol(stats) < 1) stop("stats must have at least one column")
+    ## e.g. limma::topTable(): the genes are the row names, not the column name
+    rn <- rownames(stats)
     stats <- stats[, 1]
+    if (!is.null(rn)) stats <- stats::setNames(as.numeric(stats), rn)
   }
   gn <- names(stats)
   stats <- as.numeric(stats)
