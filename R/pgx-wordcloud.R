@@ -104,7 +104,28 @@ pgx.calculateWordCloud <- function(pgx, progress = NULL, pg.unit = 1) {
   rms.FC <- Matrix::rowMeans(S**2)**0.5
   rms.FC <- rms.FC + 0.01 * stats::rnorm(length(rms.FC))
   gmt <- apply(W, 2, function(x) names(which(x != 0)), simplify = FALSE)
-  suppressWarnings(res <- pgx.gseaEnrichment(gmt, rms.FC, nperm = 1000))
+  ## an engine failure must not become an empty word cloud: only the
+  ## ordinary warnings are muffled, a failure is turned into NULL below
+  res <- tryCatch(
+    withCallingHandlers(
+      pgx.gseaEnrichment(gmt, rms.FC, nperm = 1000, stat_column = FALSE),
+      warning = function(w) {
+        if (!grepl("engine failed", conditionMessage(w), fixed = TRUE)) {
+          invokeRestart("muffleWarning")
+        }
+      }
+    ),
+    error = function(e) e,
+    warning = function(w) w
+  )
+  if (inherits(res, "condition")) {
+    message("[pgx.calculateWordCloud] ERROR: ", conditionMessage(res))
+    return(NULL)
+  }
+  if (nrow(res) == 0) {
+    message("[pgx.calculateWordCloud] WARNING:: no word could be tested")
+    return(NULL)
+  }
   res$leadingEdge <- sapply(res$leadingEdge, paste, collapse = "//")
   colnames(res)[1] <- "word"
   res$stat <- NULL

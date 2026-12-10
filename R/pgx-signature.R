@@ -475,11 +475,15 @@ pgx.addEnrichmentSignaturesH5 <- function(h5.file, X = NULL, mc.cores = 0,
       xi <- xi[!is.na(xi)]
 
       xi <- xi + 1e-3 * stats::rnorm(length(xi))
+      ## the engine leaves out the sets it cannot score (and an engine
+      ## failure warns and returns none): keep one entry per input set,
+      ## NA where untested, so every contrast aligns on cbind below
       suppressMessages(suppressWarnings(
         res1 <- pgx.gseaEnrichment(gmt, xi, nperm = 10000, stat_column = FALSE)
       ))
-      r <- res1$NES
-      names(r) <- res1$pathway
+      r <- rep(NA_real_, length(gmt))
+      names(r) <- names(gmt)
+      r[res1$pathway] <- res1$NES
       r
     })
     F1 <- do.call(cbind, F1)

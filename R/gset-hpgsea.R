@@ -116,7 +116,8 @@ hpgsea.nperm <- function(nperm = HPGSEA.NPERM) {
 #'   are absent (no NA rows), and no set can be scored gives a 0-row
 #'   data.frame with the same columns. An engine failure also gives the
 #'   0-row data.frame, with a warning; nothing enriched is a 0-or-more-row
-#'   data.frame and no warning.
+#'   data.frame and no warning. With nperm = 0 the engine computes ES only,
+#'   so pval, padj and NES are NA.
 #'
 #' @noRd
 pgx.gseaEnrichment <- function(gene_sets,
@@ -197,9 +198,12 @@ pgx.gseaEnrichment <- function(gene_sets,
     } else {
       assign(".Random.seed", rng0, envir = seed.env)
     }
-    ok <- !is.null(res) && is.data.frame(res) && nrow(res) > 0 &&
-      all(c("set", "p_value", "adj_p_value", "ES", "NES") %in% colnames(res))
+    ok <- is.data.frame(res) && nrow(res) > 0 && all(c("set", "ES") %in% colnames(res))
     if (ok) {
+      ## nperm = 0 gives ES only (no NES/p-value): keep those columns NA
+      if (!"p_value" %in% colnames(res)) res[["p_value"]] <- NA_real_
+      if (!"adj_p_value" %in% colnames(res)) res[["adj_p_value"]] <- NA_real_
+      if (!"NES" %in% colnames(res)) res[["NES"]] <- NA_real_
       out <- data.frame(
         pathway = as.character(res$set),
         pval = as.numeric(res$p_value),
@@ -305,6 +309,7 @@ pgx.gseaEnrichment <- function(gene_sets,
 #'   elsewhere in playbase does), as hpgsea requires unique names.
 #' @noRd
 .hpgsea.stats <- function(stats) {
+  if (is.null(names(stats))) return(stats[0]) ## unranked input: nothing to score
   names(stats) <- as.character(names(stats))
   keep <- !is.na(stats) & !is.na(names(stats)) & names(stats) != ""
   stats <- stats[keep]

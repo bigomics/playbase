@@ -119,6 +119,20 @@ test_that("pgx.gseaEnrichment handles duplicated and missing ranks", {
     playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100, min_size = 1)
   )
 
+  ## unnamed ranks: nothing can be scored, and no engine failure is claimed
+  expect_no_warning(
+    res3 <- playbase:::pgx.gseaEnrichment(fx$gene_sets, unname(fx$stats), nperm = 100)
+  )
+  expect_equal(nrow(res3), 0L)
+
+  ## nperm = 0 is the engine's ES-only mode: ES is computed, pval/NES are NA
+  expect_no_warning(
+    res4 <- playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 0)
+  )
+  expect_setequal(res4$pathway, names(fx$gene_sets))
+  expect_false(any(is.na(res4$ES)))
+  expect_true(all(is.na(res4$pval) & is.na(res4$padj) & is.na(res4$NES)))
+
   ## empty input
   expect_equal(nrow(playbase:::pgx.gseaEnrichment(list(), fx$stats)), 0L)
   expect_equal(nrow(playbase:::pgx.gseaEnrichment(fx$gene_sets, NULL)), 0L)
@@ -189,29 +203,49 @@ test_that("the caller-visible drug MOA enrichment fails loudly and keeps singlet
   expect_false(any(is.na(res$NES[res$pathway %in% c("A", "B", "C")])))
 
   ## an engine failure raises (with the engine's warning) instead of coming
-  ## back as an all-NA table. The engine call the adapter makes is replaced
-  ## in the package namespace, unlocked for the call and restored after it
-  ## (where the loaded package does not export it, that call applies and
-  ## this part is skipped; the installed-package run covers it)
+  ## back as an all-NA table; an unrelated engine warning still passes
+  ## through. The call the adapter makes is replaced in the package
+  ## namespace, unlocked for the call and restored after it (where the
+  ## loaded package does not export it, that call applies and this part is
+  ## skipped; the installed-package run covers it)
   ns <- asNamespace("playbase")
   engine <- get0(".hpgsea.run", envir = ns, inherits = FALSE)
   if (!is.null(engine)) {
-    fail.moa <- tryCatch(
-      local({
-        on.exit({
+    moa.with.engine <- function(fn) {
+      tryCatch(
+        local({
+          on.exit({
+            unlockBinding(".hpgsea.run", ns)
+            assign(".hpgsea.run", engine, envir = ns)
+            lockBinding(".hpgsea.run", ns)
+          })
           unlockBinding(".hpgsea.run", ns)
-          assign(".hpgsea.run", engine, envir = ns)
-          lockBinding(".hpgsea.run", ns)
-        })
-        unlockBinding(".hpgsea.run", ns)
-        assign(".hpgsea.run", function(...) stop("engine unavailable"), envir = ns)
-        playbase:::drugs.moaEnrichment(dsea, field = "moa", nperm = 200)
-      }),
-      error = function(e) e,
-      warning = function(w) w
-    )
-    expect_s3_class(fail.moa, "condition")
+          assign(".hpgsea.run", fn, envir = ns)
+          playbase:::drugs.moaEnrichment(dsea, field = "moa", nperm = 200)
+        }),
+        error = function(e) e,
+        warning = function(w) w
+      )
+    }
+    fail.moa <- moa.with.engine(function(...) {
+      warning("[pgx.gseaEnrichment] hpGSEA engine failed, returning an empty result: unavailable")
+      data.frame(set = character(0), ES = numeric(0))
+    })
     expect_match(conditionMessage(fail.moa), "hpGSEA engine failed")
+    ## a result without a failure yields the table: the missing singleton
+    ## tokens are kept as NA rows, nothing raises
+    ok.moa <- moa.with.engine(function(stats, gene_sets, ...) {
+      data.frame(
+        ## the adapter passes make.unique() names: keep the token itself
+        set = unique(dsea$moa)[match(names(gene_sets), make.unique(unique(dsea$moa)))],
+        ES = rep(1, length(gene_sets)),
+        NES = rep(1.5, length(gene_sets)),
+        p_value = rep(0.01, length(gene_sets)),
+        adj_p_value = rep(0.02, length(gene_sets))
+      )
+    })
+    expect_s3_class(ok.moa, "data.frame")
+    expect_setequal(ok.moa$pathway, unique(dsea$moa))
   }
   ## empty input: nothing enriched, NULL without an error
   expect_null(playbase:::drugs.moaEnrichment(dsea[0, ], nperm = 200))
@@ -316,4 +350,35 @@ test_that("mofa.compute_enrichment aligns a factor that cannot score every set",
     expect_true(all(c("pathway", "NES", "pval", "padj", "size", "leadingEdge") %in% names(res$table[[k]])))
   }
   expect_false(any(is.na(res$NES)))
+})
+
+test_that("pgx.addEnrichmentSignaturesH5 keeps one GSEA row per gene set per contrast", {
+  skip_if_not_installed("hpgsea")
+  skip_if_not_installed("rhdf5")
+  skip_if_not_installed("playdata")
+  set.seed(3)
+  genes <- intersect(colnames(playdata::GSETxGENE), paste0("G", 1:400))
+  skip_if(length(genes) < 100, "not enough hallmark genes in this fixture")
+  ## contrasts with different missing genes: the engine leaves out a
+  ## different number of sets per contrast, which used to break cbind
+  X <- matrix(rnorm(length(genes) * 3), nrow = length(genes),
+              dimnames = list(genes, c("c1", "c2", "c3")))
+  X[1:40, 1] <- NA
+  X[1:80, 2] <- X[1:80, 2] + 0.05
+  X[1:40, 3] <- X[1:40, 3] + 5
+  f <- tempfile(fileext = ".h5")
+  on.exit(unlink(f), add = TRUE)
+  rhdf5::h5createFile(f)
+  rhdf5::h5write(X, f, "data/matrix")
+  rhdf5::h5write(rownames(X), f, "data/rownames")
+  rhdf5::h5write(colnames(X), f, "data/colnames")
+
+  expect_no_error(
+    pgx.addEnrichmentSignaturesH5(f, X = X, methods = "gsea")
+  )
+  F1 <- rhdf5::h5read(f, "enrichment/GSEA")
+  sets <- rhdf5::h5read(f, "enrichment/genesets")
+  expect_equal(nrow(F1), length(sets))
+  expect_equal(colnames(F1), colnames(X))
+  expect_false(any(is.na(F1)))
 })

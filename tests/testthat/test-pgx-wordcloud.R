@@ -34,3 +34,19 @@ test_that("pgx.calculateWordCloud returns NULL when no gene set yields a word", 
   meta <- data.frame(meta.fx = seq_len(20), row.names = sprintf("X:g%d h%d", 1:20, 1:20))
   expect_null(pgx.calculateWordCloud(list(gset.meta = list(meta = list(c1 = meta)))))
 })
+
+test_that("pgx.calculateWordCloud reports that no word could be tested", {
+  skip_if_not_installed("hpgsea")
+  set.seed(5)
+  ## gene names carry one word, and each gene is used by exactly one gene
+  ## set: the only word is a single-gene set, which the engine cannot score,
+  ## so there is nothing enriched to draw (and it is not an engine failure)
+  genes <- sprintf("WORDX%d", 1:40)
+  meta <- data.frame(meta.fx = runif(40), row.names = genes)
+  pgx <- list(gset.meta = list(meta = list(contrast1 = meta)))
+  ans <- NULL
+  expect_no_warning(
+    ans <- suppressMessages(pgx.calculateWordCloud(pgx))
+  )
+  expect_null(ans)
+})
