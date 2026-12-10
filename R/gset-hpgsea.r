@@ -70,18 +70,24 @@ gset.hpgsea.enrich <- function(stats,
   nms <- gset.hpgsea_names(provided)
   names(gene_sets) <- nms
 
+  ## the engine call: `seed` only exists in some hpgsea builds (the CI image
+  ## has one without it), so it is passed only when the installed engine
+  ## accepts it; an integer seed still makes a run reproducible where it does
+  args <- list(
+    stats = stats,
+    gene_sets = gene_sets,
+    alpha = 1,
+    nperm = as.integer(nperm),
+    min_size = max(2L, as.integer(minSize)),
+    max_size = max_size,
+    sort = TRUE,
+    alternative = alternative
+  )
+  if (!is.null(seed) && "seed" %in% names(formals(hpgsea::hpgsea))) {
+    args$seed <- seed
+  }
   rval <- tryCatch(
-    hpgsea::hpgsea(
-      stats = stats,
-      gene_sets = gene_sets,
-      alpha = 1,
-      nperm = as.integer(nperm),
-      min_size = max(2L, as.integer(minSize)),
-      max_size = max_size,
-      sort = TRUE,
-      seed = seed,
-      alternative = alternative
-    ),
+    do.call(hpgsea::hpgsea, args),
     error = function(e) {
       msg <- conditionMessage(e)
       known <- c(

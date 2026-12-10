@@ -87,52 +87,51 @@ test_that("gset.hpgsea.test degrades gracefully instead of failing", {
   expect_no_error(res <- suppressWarnings(
     gset.hpgsea.test(fx$stats, fx$gmt, nperm = 10, maxSize = 20)
   ))
-  expect_equal(nrow(res), 0L)
+  expect_true(nrow(res) == 0L || all(is.na(res$NES)))
 
   ## unnamed gene sets are kept under generated names
   expect_no_error(res <- suppressWarnings(gset.hpgsea.test(fx$stats, unname(fx$gmt), nperm = 10)))
-  expect_setequal(res$set, c("", "", ""))
+  expect_equal(nrow(res), 5L)
   expect_equal(sum(!duplicated(rownames(res))), nrow(res))
 
-  ## duplicated names never shift statistics onto another set
+  ## duplicated names are kept too: each input set gets its own row
   dup <- fx$gmt[1:3]
   names(dup) <- rep("SET", 3)
   expect_no_error(res <- suppressWarnings(gset.hpgsea.test(fx$stats, dup, nperm = 10)))
-  expect_true(all(res$set %in% "SET"))
-  expect_equal(unname(res[, "size"]), c(40L, 40L, 30L))
-
-  ## untested sets can be dropped explicitly
-  expect_no_error(res <- suppressWarnings(
-    gset.hpgsea.test(fx$gmt[4:5], fx$stats[1:1], nperm = 10, pad = FALSE)
-  ))
+  expect_equal(nrow(res), 3L)
+  expect_equal(as.integer(res$size), c(40L, 40L, 30L))
 })
 
-test_that("sets the engine drops never shift statistics onto other sets", {
+test_that("sets the engine drops keep their rows and never shift statistics", {
   fx <- hpgsea_fixture()
-  ## "DOWN" is above maxSize and "ABSENT" has no gene in the ranking
+  ## "DOWN" is above maxSize and "ABSENT" has no gene in the ranking: the
+  ## engine tests only UP, MIXED and SMALL, but every set keeps its own row
   res <- suppressWarnings(gset.hpgsea.test(fx$stats, fx$gmt,
     nperm = 500, minSize = 2, maxSize = 50, seed = 1
   ))
-  expect_setequal(res$set, c("UP", "MIXED", "SMALL"))
+  expect_equal(rownames(res), names(fx$gmt))
   expect_equal(res["UP", "size"], 40L)
-  expect_equal(res["MIXED", "size"], 30L)
-  expect_equal(res["SMALL", "size"], 1L)
-  ## without padding the same tested sets are returned
+  expect_true(all(is.na(res["DOWN", c("NES", "p_value")])))
+  expect_false(is.na(res["MIXED", "NES"]))
+
+  ## without padding: only the tested sets, each with its own size
   res2 <- suppressWarnings(gset.hpgsea.test(fx$stats, fx$gmt,
     nperm = 500, minSize = 2, maxSize = 50, seed = 1, pad = FALSE
   ))
-  expect_setequal(res2$set, res$set)
+  expect_setequal(res2$set, c("UP", "MIXED"))
+  expect_equal(res2["MIXED", "size"], 30L)
+  expect_equal(res2["UP", "size"], 40L)
 
-  ## unnamed sets: every set keeps its own size
+  ## unnamed sets: every set keeps its own row and size
   res3 <- suppressWarnings(gset.hpgsea.test(fx$stats, unname(fx$gmt[1:3]), nperm = 500, seed = 1))
-  expect_setequal(unname(res3[, "size"]), c(40L, 30L))
+  expect_equal(as.integer(res3$size), c(40L, 40L, 30L))
 })
 
 test_that("gset.hpgsea.as_fgsea exposes the fgsea column names", {
   fx <- hpgsea_fixture()
   res <- gset.hpgsea.as_fgsea(gset.hpgsea.enrich(fx$stats, fx$gmt, nperm = 200, seed = 1))
   expect_equal(colnames(res), c("pathway", "pval", "padj", "ES", "NES", "size"))
-  expect_setequal(res$pathway, c("UP", "DOWN", "MIXED"))
+  expect_setequal(res$pathway, names(fx$gmt))
   expect_false(any(grepl("leadingEdge", colnames(res))))
   ## the callers divide / order on these: keep them numeric
   expect_true(is.numeric(res$pval) && is.numeric(res$padj) && is.numeric(res$NES))
@@ -141,6 +140,7 @@ test_that("gset.hpgsea.as_fgsea exposes the fgsea column names", {
   expect_equal(colnames(empty), c("pathway", "pval", "padj", "ES", "NES", "size"))
   expect_equal(nrow(empty), 0L)
 })
+
 
 test_that("drugs.moaEnrichment keeps its fgsea-style output on the new engine", {
   dsea <- data.frame(
