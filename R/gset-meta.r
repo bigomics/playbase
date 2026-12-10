@@ -349,8 +349,9 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       keep <- !is.na(jj) & !duplicated(jj)
       output <- output[keep, , drop = FALSE]
       rownames(output) <- names(gmt)[jj[keep]]
-      ## SIZE is the number of set genes present in the ranking
-      output$size <- gset.hpgsea.sizes(gmt, rnk)[jj[keep]]
+      ## SIZE is the number of set genes present in the ranking, already
+      ## computed by gset.hpgsea.test() from the converted sets
+      output$size <- as.integer(output$size)
       ## hpgsea does not compute leading-edge genes: keep the column, as
       ## NA, so the column layout of this method does not change
       output$leadingEdge <- rep(NA, nrow(output))

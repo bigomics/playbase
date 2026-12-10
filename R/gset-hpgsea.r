@@ -216,6 +216,11 @@ gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
     nperm = nperm, minSize = minSize, maxSize = maxSize, seed = seed,
     alternative = alternative
   )
+  ## an empty engine result (all sets empty, a swallowed engine error or no
+  ## rows back): return the empty frame instead of growing a 0-row frame
+  if (nrow(out) == 0L && length(input$gene_sets) > 0L) {
+    return(gset.hpgsea.empty())
+  }
   out$size <- gset.hpgsea.sizes(input$gene_sets, input$stats)
   ## the rows are still in input order here: name them, then subset by a
   ## logical vector (an empty selection must keep the columns)
@@ -233,8 +238,10 @@ gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
 #' Number of gene-set genes present in the ranking
 #' @noRd
 gset.hpgsea.sizes <- function(gene_sets, stats) {
+  ## the ranking's names are hashed once, not once per gene set
+  sn <- names(stats)
   as.integer(vapply(gene_sets, function(g) {
-    length(unique(as.character(g[!is.na(g) & nzchar(g) & g %in% names(stats)])))
+    length(unique(as.character(g[!is.na(g) & nzchar(g) & g %in% sn])))
   }, integer(1)))
 }
 
@@ -322,14 +329,15 @@ gset.hpgsea.inputs <- function(gene_sets, stats) {
     }
     idx <- Matrix::which(mat != 0, arr.ind = TRUE)
     if (nrow(idx) > 0) {
-      gene_sets <- tapply(as.character(rownames(mat)[idx[, 1]]), idx[, 2], list)
-      names(gene_sets) <- colnames(mat)[as.integer(names(gene_sets))]
-    } else {
-      gene_sets <- stats::setNames(
-        lapply(seq_len(ncol(mat)), function(i) character(0)),
-        colnames(mat)
+      ## factor() so all-zero columns are kept as empty sets, in order
+      gene_sets <- tapply(
+        as.character(rownames(mat)[idx[, 1]]), factor(idx[, 2], seq_len(ncol(mat))),
+        list
       )
+    } else {
+      gene_sets <- lapply(seq_len(ncol(mat)), function(i) character(0))
     }
+    names(gene_sets) <- colnames(mat)
   }
   if (!is.list(gene_sets)) {
     stop("gene_sets must be a list or a gene-set matrix")
