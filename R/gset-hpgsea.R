@@ -224,7 +224,10 @@
 #'   descending ranked list.
 #'
 #' @details The running sum is classic GSEA (weighted by \code{abs(stats)}),
-#'   evaluated at the set genes only:
+#'   evaluated at the set genes only. For the \code{i}-th set gene at rank
+#'   \code{pos}: \code{seq_len(m) * W[pos]} is the weight of the \code{i-1}
+#'   earlier hits plus its own, i.e. \code{sum(hit weights up to pos)}, and
+#'   \code{pos - seq_len(m)} its misses, so the value is
 #'   \code{sum(hit weights up to i)/sum(w) - misses(i)/(n - m)}, which is the
 #'   same quantity as fgsea's cumulative hit/miss sum (its cumulated hits
 #'   skip the miss positions) and equals zero before the first hit and at the
@@ -250,7 +253,13 @@
     pos <- pos[!is.na(pos)]
     if (length(pos) == 0 || is.na(NES[k])) next
     m <- length(pos)
-    ## running sum at the set genes, oriented by the test direction
+    ## Classic running sum, evaluated once per set gene (position pos[i],
+    ## sorted ascending, i.e. i-1 hits before it):
+    ##   hit term    = sum of the weights of the i hits up to pos[i]
+    ##                 = seq_len(m) * W[pos] (i-1+1 times W)
+    ##   miss term   = pos[i] - i misses so far
+    ##   run(pos[i]) = hit/sum(w) - miss/(n - m), zero at both list ends
+    ## then oriented by the test direction.
     run <- seq_len(m) * W[pos] / sum(W[pos]) -
       (pos - seq_len(m)) / (n - m)
     run <- run * sign(NES[k])
