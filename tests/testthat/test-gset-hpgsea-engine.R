@@ -145,6 +145,8 @@ test_that(".hpgsea_engine reproduces classic GSEA leading-edge genes", {
     leading_edge = TRUE)
   expect_true(all(is.na(res2[res2$pathway == "ONE", c("pval", "padj", "ES", "NES")])))
   expect_length(res2$leadingEdge[[match("ONE", res2$pathway)]], 0)
+  ## every leading-edge entry is a character vector, tested or not
+  expect_true(all(vapply(res2$leadingEdge, is.character, logical(1))))
 })
 
 test_that(".hpgsea_engine handles scoreType, sorting and size limits", {
@@ -207,3 +209,37 @@ test_that("gene sets with fewer than two ranked genes do not abort the engine", 
   expect_true(is.na(res$pval[res$pathway == "OUT"]))
 })
 
+
+test_that("mofa.compute_enrichment aligns GSEA results by gene set", {
+  skip_if_not_installed("hpgsea")
+  ## gene sets as columns of a genes x sets sparse matrix, prefixed features
+  ## across two datatypes, as mofa.compute_enrichment expects
+  set.seed(3)
+  genes <- paste0("G", 1:150)
+  sets <- paste0("SET", 1:4)
+  G <- matrix(0L, nrow = 150, ncol = 4, dimnames = list(genes, sets))
+  G[1:40, 1] <- 1L
+  G[41:90, 2] <- 1L
+  G[c(1:10, 100:130), 3] <- 1L
+  G[120:150, 4] <- 1L
+  GMT <- Matrix::Matrix(G, sparse = TRUE)
+  wn <- matrix(stats::rnorm(150 * 2), 150, 2,
+    dimnames = list(c(paste0("rna:", genes[1:100]), paste0("prot:", genes[101:150])),
+      c("F1", "F2")))
+  wn[,"F1"] <- 0
+  wn[1:40, "F1"] <- abs(stats::rnorm(40)) + 1 ## first factor: SET1 up
+  res <- mofa.compute_enrichment(wn, GMT, ntop = 10)
+  expect_named(res, c("table", "NES", "pval", "padj"))
+  expect_named(res$table, c("F1", "F2"))
+  ## every factor is aligned to the same gene sets, and each table row
+  ## belongs to the gene set it describes
+  for (k in names(res$table)) {
+    expect_setequal(rownames(res$table[[k]]), colnames(GMT))
+    expect_identical(res$table[[k]]$pathway, rownames(res$table[[k]]))
+  }
+  expect_identical(rownames(res$table$F1), rownames(res$table$F2))
+  expect_identical(rownames(res$NES), rownames(res$table$F1))
+  expect_identical(colnames(res$NES), c("F1", "F2"))
+  ## the factor with SET1 at the top must rank SET1 first
+  expect_equal(res$table$F1$pathway[which.max(res$table$F1$NES)], "SET1")
+})

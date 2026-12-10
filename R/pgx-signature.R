@@ -89,13 +89,14 @@ pgx.computeConnectivityScores <- function(pgx, sigdb, ntop = 200, contrasts = NU
 
     ## no testable signature for this contrast: keep the entry (as NULL) so
     ## that `scores` stays aligned with `contrasts` below
-    scores[[ct]] <- res
+    ## (scores[[ct]] <- NULL would remove the element, hence list())
+    scores[ct] <- list(res)
   }
   if (is.null(names(scores))) names(scores) <- contrasts
 
   ## remove leadingEdge (takes too much memory!!!)
   if (remove.le) {
-    for (j in 1:length(scores)) {
+    for (j in seq_along(scores)) {
       if ("leadingEdge" %in% colnames(scores[[j]])) {
         scores[[j]]$leadingEdge <- NULL
       }
@@ -157,6 +158,9 @@ pgx.correlateSignatureH5 <- function(fc, h5.file, nsig = 100, ntop = 200, nperm 
     cat("[pgx.correlateSignatureH5] ERROR: no signature can be tested with GSEA\n")
     return(NULL)
   }
+  ## signatures with fewer than two ranked genes are not tested: keep them
+  ## out of the selection and the returned table (fgsea dropped them)
+  res <- res[!is.na(res$NES), , drop = FALSE]
 
   res$ES <- NULL
   res$pval <- NULL

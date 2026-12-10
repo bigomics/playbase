@@ -223,7 +223,9 @@
 #'
 #' @noRd
 .hpgsea_leading_edge <- function(gene_sets, stats, NES) {
-  out <- vector("list", length(gene_sets))
+  ## every set gets the same shape, tested or not (one character list
+  ## element per gene set, NULL only for a set without members)
+  out <- lapply(gene_sets, function(s) character(0))
   names(out) <- names(gene_sets)
   stats <- sort(stats, decreasing = TRUE)
   genes <- names(stats)

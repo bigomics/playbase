@@ -622,11 +622,12 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
     rownames(enr) <- enr$pathway
     gsea[[k]] <- enr
   }
-  # align results: use the gene sets of topGMT, not gsea[[1]], which is empty
-  # when the first factor has no testable set
+  # align results on the gene-set names (columns of topGMT); gsea is empty
+  # for a factor without a testable set
+  genesets <- colnames(topGMT)
   gsea <- lapply(gsea, function(x) {
-    x <- x[match(rownames(topGMT), x$pathway), , drop = FALSE]
-    rownames(x) <- rownames(topGMT)
+    x <- x[match(genesets, x$pathway), , drop = FALSE]
+    rownames(x) <- genesets
     x
   })
 
@@ -634,22 +635,22 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   dtype <- sub(":.*", "", rownames(topGMT))
   sizes <- tapply(1:nrow(topGMT), dtype, function(ii) Matrix::colSums(topGMT[ii, , drop = FALSE] != 0))
   sizes <- do.call(cbind, sizes)
-  sizes <- sizes[rownames(gsea[[1]]), ]
+  sizes <- sizes[genesets, ]
   for (i in 1:length(gsea)) {
     gsea[[i]]$size <- sizes
     gsea[[i]] <- gsea[[i]][, c("pathway", "NES", "pval", "padj", "size", "leadingEdge")]
     gsea[[i]] <- data.frame(lapply(gsea[[i]], as.matrix), check.names = FALSE)
     ## lapply above also drops the rownames: restore the gene-set names
-    rownames(gsea[[i]]) <- rownames(topGMT)
+    rownames(gsea[[i]]) <- genesets
   }
 
   ## extract rho, pval and qval
   rho <- sapply(gsea, function(x) x$NES)
   pval <- sapply(gsea, function(x) x$pval)
   padj <- sapply(gsea, function(x) x$padj)
-  rownames(rho) <- rownames(gsea[[1]])
-  rownames(pval) <- rownames(gsea[[1]])
-  rownames(padj) <- rownames(gsea[[1]])
+  rownames(rho) <- genesets
+  rownames(pval) <- genesets
+  rownames(padj) <- genesets
 
   list(table = gsea, NES = rho, pval = pval, padj = padj)
 }
