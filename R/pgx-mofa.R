@@ -618,10 +618,13 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
   for (k in colnames(W)) {
     ## W[, k] drops the row names (features); the engine matches by name
     w <- stats::setNames(as.numeric(W[, k]), rownames(W))
+    ## normalise first (as the rankcor path must too: see the notes there),
+    ## then name it: the engine matches gene sets to statistics by name
     w <- w + 1e-4 * rnorm(length(w))
-    w <- normalize_multirank(w)
-    ## nperm as fgsea's 1e6 always did: BH-adjusting thousands of sets
-    ## needs more than a few hundred permutations to resolve q < 0.05
+    w <- as.numeric(normalize_multirank(w))
+    w <- stats::setNames(w, rownames(W))
+    ## nperm is now 10000 (fgsea's 1e6 is impractical here): enough
+    ## permutations to resolve BH-adjusted q < 0.05 over a few thousand sets
     enr <- suppressWarnings(gset.hpgsea.test(w, gmt, nperm = 10000))
     gsea[[k]] <- enr
   }
@@ -650,7 +653,7 @@ mofa.compute_enrichment <- function(W, GMT, filter = NULL, ntop = 1000) {
       padj = as.numeric(gsea[[i]]$adj_p_value),
       ## the set size, not the per-data-type cell: sizes is one column per
       ## data type (the set's genes in each view of a multi-omics ranking)
-      size = as.integer(rowSums(sizes, na.rm = TRUE))[i],
+      size = as.integer(rowSums(sizes, na.rm = TRUE)),
       row.names = sets0,
       stringsAsFactors = FALSE
     )

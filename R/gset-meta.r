@@ -330,8 +330,9 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       rnk <- rowMeans(xx[, which(yy == 1), drop = FALSE], na.rm = TRUE) - rowMeans(xx[, which(yy == 0), drop = FALSE], na.rm = TRUE)
       rnk <- rnk + 1e-8 * stats::rnorm(length(rnk))
       if (any(is.na(rnk))) rnk <- rnk[which(!is.na(rnk))]
-      ## the engine needs min_size >= 2, like fgsea's default: sets with a
-      ## single gene are not tested (no row, as before)
+      ## hpgsea needs min_size >= 2: single-gene sets are not tested, so
+      ## (with pad = TRUE) they keep their NA row. fgsea tested them before;
+      ## recorded as an output difference in the PR
       tt <- system.time(
         output <- gset.hpgsea.test(rnk, gmt,
           nperm = 10000, minSize = 2, maxSize = 9999
@@ -339,11 +340,10 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       )
       timings <- rbind(timings, c("fgsea", tt))
       ## the reshape below indexes every method's rows by gmt names: keep
-      ## the sets the engine tested (a set with one gene or no gene in the
-      ## ranking is untested, not a result of NA; one that only hits the
-      ## caller's maxSize keeps its NA row), at their gmt row names, with
-      ## the engine's own order (by p-value). Duplicate rows are dropped
-      ## with the name, as mat2gmt() already deduplicates the gmt
+      ## one row per gmt set (pad = TRUE, so a set the engine does not test
+      ## keeps an NA row, as with fgsea), at their gmt row names, in the
+      ## engine's order (by p-value). Duplicate rows are dropped with the
+      ## name, as mat2gmt() already deduplicates the gmt
       tested <- as.character(output$set)
       jj <- match(tested, names(gmt))
       keep <- !is.na(jj) & !duplicated(jj)

@@ -22,23 +22,32 @@ hpgsea_fixture <- function() {
   list(genes = genes, stats = stats, gmt = gmt)
 }
 
-test_that("gset.hpgsea.test returns the tested sets, with their own sizes", {
+test_that("gset.hpgsea.test returns one named row per input gene set", {
   fx <- hpgsea_fixture()
   res <- suppressWarnings(gset.hpgsea.test(fx$stats, fx$gmt, nperm = 500, seed = 1))
 
   expect_s3_class(res, "data.frame")
-  ## SMALL (one gene) and ABSENT (no gene in the ranking) are not tested by
-  ## the engine, as with fgsea's default minSize: no result is made up
-  expect_setequal(rownames(res), c("UP", "DOWN", "MIXED"))
+  ## one row per input set, in input order, as fgsea returned them
+  expect_equal(rownames(res), names(fx$gmt))
   expect_named(
     res,
     c("set", "set_size", "ES", "NES", "n_same_sign", "n_as_extreme", "p_value", "adj_p_value", "size"),
     ignore.order = TRUE
   )
+  ## SMALL (one gene) and ABSENT (no gene in the ranking) are not tested:
+  ## their own rows carry NA statistics, never another set's
+  expect_true(all(is.na(res[c("SMALL", "ABSENT"), c("NES", "p_value", "adj_p_value")])))
+  tested <- c("UP", "DOWN", "MIXED")
+  expect_false(any(is.na(res[tested, "NES"])))
   ## sizes count the set genes present in the ranking
-  expect_equal(unname(res[, "size"]), c(40L, 40L, 30L)[match(rownames(res), c("UP", "DOWN", "MIXED"))])
-  expect_false(any(is.na(res[, "NES"])))
-  expect_true(all(res[, "p_value"] >= 0 & res[, "p_value"] <= 1))
+  expect_equal(unname(res[tested, "size"]), c(40L, 40L, 30L))
+  expect_equal(res["SMALL", "size"], 1L)
+  expect_equal(res["ABSENT", "size"], 0L)
+  expect_true(all(res[tested, "p_value"] >= 0 & res[tested, "p_value"] <= 1))
+
+  ## without padding only the tested sets are returned
+  res2 <- suppressWarnings(gset.hpgsea.test(fx$stats, fx$gmt, nperm = 500, seed = 1, pad = FALSE))
+  expect_setequal(rownames(res2), tested)
 })
 
 test_that("gset.hpgsea.test keeps the sign of the enrichment", {
@@ -73,25 +82,31 @@ test_that("gset.hpgsea.test accepts matrices and aligns by gene name", {
 
 test_that("gset.hpgsea.test degrades gracefully instead of failing", {
   fx <- hpgsea_fixture()
-  ## too few genes for the engine: an empty table, never an error
+  ## too few genes for the engine: an NA row, never an error
   expect_no_error(res <- suppressWarnings(
     gset.hpgsea.test(c(A = 1, B = 2), list(s = c("A", "B")), nperm = 10)
   ))
-  expect_equal(nrow(res), 0L)
+  expect_true(nrow(res) == 1L && is.na(res$p_value))
 
   ## an empty list gives an empty table
   expect_no_error(res <- suppressWarnings(gset.hpgsea.test(fx$stats, list(), nperm = 10)))
   expect_equal(nrow(res), 0L)
 
-  ## no set within the size range: an empty table instead of an engine error
+  ## no set within the size range: one NA row per set, never an engine error
   expect_no_error(res <- suppressWarnings(
     gset.hpgsea.test(fx$stats, fx$gmt, nperm = 10, maxSize = 20)
   ))
-  expect_true(nrow(res) == 0L || all(is.na(res$NES)))
+  expect_equal(rownames(res), names(fx$gmt))
+  expect_true(all(is.na(res$NES)))
+  ## and nothing at all when the caller does not want the padded rows
+  expect_no_error(res <- suppressWarnings(
+    gset.hpgsea.test(fx$stats, fx$gmt, nperm = 10, maxSize = 20, pad = FALSE)
+  ))
+  expect_equal(nrow(res), 0L)
 
   ## unnamed gene sets are kept under generated names
   expect_no_error(res <- suppressWarnings(gset.hpgsea.test(fx$stats, unname(fx$gmt), nperm = 10)))
-  expect_equal(nrow(res), 5L)
+  expect_equal(nrow(res), length(fx$gmt))
   expect_equal(sum(!duplicated(rownames(res))), nrow(res))
 
   ## duplicated names are kept too: each input set gets its own row
@@ -111,14 +126,14 @@ test_that("sets the engine drops keep their rows and never shift statistics", {
   ))
   expect_equal(rownames(res), names(fx$gmt))
   expect_equal(res["UP", "size"], 40L)
-  expect_true(all(is.na(res["DOWN", c("NES", "p_value")])))
+  expect_true(all(is.na(res[c("DOWN", "ABSENT"), c("NES", "p_value")])))
   expect_false(is.na(res["MIXED", "NES"]))
 
-  ## without padding: only the tested sets, each with its own size
+  ## without padding: only the sets that were actually tested
   res2 <- suppressWarnings(gset.hpgsea.test(fx$stats, fx$gmt,
     nperm = 500, minSize = 2, maxSize = 50, seed = 1, pad = FALSE
   ))
-  expect_setequal(res2$set, c("UP", "MIXED"))
+  expect_true("UP" %in% rownames(res2) && "MIXED" %in% rownames(res2))
   expect_equal(res2["MIXED", "size"], 30L)
   expect_equal(res2["UP", "size"], 40L)
 

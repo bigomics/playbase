@@ -49,7 +49,8 @@ gset.hpgsea.enrich <- function(stats,
                                alternative = "two.sided",
                                seed = NULL) {
   max_size <- if (is.infinite(maxSize)) .Machine$integer.max else as.integer(maxSize)
-  if ((!is.list(gene_sets) && !is.matrix(gene_sets)) || length(gene_sets) == 0) {
+  if ((!is.list(gene_sets) && !is.matrix(gene_sets) && !is.data.frame(gene_sets)) ||
+      length(gene_sets) == 0) {
     return(gset.hpgsea.empty())
   }
   inp <- gset.hpgsea.inputs(gene_sets, stats)
@@ -238,10 +239,13 @@ gset.hpgsea.test <- function(stats, gene_sets, nperm = 1000, minSize = 2,
 #' Number of gene-set genes present in the ranking
 #' @noRd
 gset.hpgsea.sizes <- function(gene_sets, stats) {
-  ## the ranking's names are hashed once, not once per gene set
-  sn <- names(stats)
+  ## build the gene -> rank membership once, then only index it per set
+  genes <- unique(unlist(gene_sets, use.names = FALSE))
+  genes <- as.character(genes[!is.na(genes) & nzchar(genes)])
+  in.rank <- genes %in% names(stats)
   as.integer(vapply(gene_sets, function(g) {
-    length(unique(as.character(g[!is.na(g) & nzchar(g) & g %in% sn])))
+    g <- unique(as.character(g[!is.na(g) & nzchar(g)]))
+    sum(in.rank[match(g, genes)], na.rm = TRUE)
   }, integer(1)))
 }
 
