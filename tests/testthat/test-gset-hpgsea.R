@@ -81,12 +81,17 @@ test_that("pgx.gseaEnrichment keeps one row per gene set", {
   expect_equal(names(res), names(res2))
   expect_setequal(res$pathway, res2$pathway)
 
-  ## the engine does not consume (or leak) the caller's RNG stream
+  ## the engine does not consume (or leak) the caller's RNG stream, and
+  ## leaves no seed behind when the caller had none
   set.seed(7)
   rng_before <- stats::runif(1)
   set.seed(7)
   invisible(playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100))
   expect_equal(stats::runif(1), rng_before)
+
+  rm(".Random.seed", envir = globalenv())
+  invisible(playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100))
+  expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
 })
 
 test_that("pgx.gseaEnrichment handles duplicated and missing ranks", {
@@ -107,6 +112,12 @@ test_that("pgx.gseaEnrichment handles duplicated and missing ranks", {
   )
   expect_equal(nrow(res2), 0L)
   expect_equal(names(res2), names(res))
+
+  ## min_size = 1 is raised to 2 without a warning when no ranked set has
+  ## a single gene (nothing is dropped)
+  expect_no_warning(
+    playbase:::pgx.gseaEnrichment(fx$gene_sets, fx$stats, nperm = 100, min_size = 1)
+  )
 
   ## empty input
   expect_equal(nrow(playbase:::pgx.gseaEnrichment(list(), fx$stats)), 0L)
@@ -176,6 +187,34 @@ test_that("the caller-visible drug MOA enrichment fails loudly and keeps singlet
   expect_true(all(solo$size == 1L))
   ## the shared tokens are scored
   expect_false(any(is.na(res$NES[res$pathway %in% c("A", "B", "C")])))
+
+  ## an engine failure raises (with the engine's warning) instead of coming
+  ## back as an all-NA table. The engine call the adapter makes is replaced
+  ## in the package namespace, unlocked for the call and restored after it
+  ## (where the loaded package does not export it, that call applies and
+  ## this part is skipped; the installed-package run covers it)
+  ns <- asNamespace("playbase")
+  engine <- get0(".hpgsea.run", envir = ns, inherits = FALSE)
+  if (!is.null(engine)) {
+    fail.moa <- tryCatch(
+      local({
+        on.exit({
+          unlockBinding(".hpgsea.run", ns)
+          assign(".hpgsea.run", engine, envir = ns)
+          lockBinding(".hpgsea.run", ns)
+        })
+        unlockBinding(".hpgsea.run", ns)
+        assign(".hpgsea.run", function(...) stop("engine unavailable"), envir = ns)
+        playbase:::drugs.moaEnrichment(dsea, field = "moa", nperm = 200)
+      }),
+      error = function(e) e,
+      warning = function(w) w
+    )
+    expect_s3_class(fail.moa, "condition")
+    expect_match(conditionMessage(fail.moa), "hpGSEA engine failed")
+  }
+  ## empty input: nothing enriched, NULL without an error
+  expect_null(playbase:::drugs.moaEnrichment(dsea[0, ], nperm = 200))
 })
 
 test_that("the fgsea method of gset.fitContrastsWithAllMethods uses the adapter", {

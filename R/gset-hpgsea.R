@@ -42,11 +42,13 @@
 ##   1/(n_same_sign + 1), so p-values sit on a coarse grid and sets with no
 ##   signal report 1. padj is BH, exactly as fgsea.
 ## - The permutation is random (as with fgsea): NES and p-values vary a
-##   little between runs. The adapter neither consumes nor reseeds the
-##   caller's RNG stream (hpgsea uses dqrng internally), so jitter,
-##   clustering and the rest of the computation stay reproducible. Results
-##   are ordered by p-value (stable), which keeps every list of gene sets
-##   in non-decreasing p-value order.
+##   little between runs. The adapter restores the caller's .Random.seed
+##   around the engine call, so the caller's stream continues exactly where
+##   it was and jitter, clustering and the rest of the computation stay
+##   reproducible (hpgsea seeds internally, so its permutations are not
+##   reproducible from the caller's seed). Results are ordered by p-value
+##   (stable), which keeps every list of gene sets in non-decreasing
+##   p-value order.
 ##
 ## Translation of the previous fgsea arguments:
 ##
@@ -104,7 +106,7 @@ hpgsea.nperm <- function(nperm = HPGSEA.NPERM) {
 #' @param nperm Number of permutations, see \code{\link{hpgsea.nperm}}.
 #' @param min_size Requested minimum number of ranked genes of a tested set.
 #'   The engine cannot score a set of one gene, so values below 2 are raised
-#'   to 2 with a warning that names the single-gene sets dropped.
+#'   to 2; when that drops ranked single-gene sets, a warning names them.
 #' @param max_size Maximum number of ranked genes of a tested set.
 #' @param alternative One of \code{"two.sided"} or \code{"greater"}.
 #' @param stat_column Add the \code{stat} column of fgseaSimple().
@@ -162,8 +164,12 @@ pgx.gseaEnrichment <- function(gene_sets,
 
   out <- .hpgsea.emptyResult(stat_column)
   if (any(testable)) {
-    rng0 <- if (exists(".Random.seed", envir = globalenv())) {
-      get(".Random.seed", envir = globalenv())
+    ## hpgsea seeds the RNG internally: snapshot the caller's stream now
+    ## and put it back after the call, so a caller keeps exactly the seed
+    ## it had, whether or not one existed before the call
+    seed.env <- .hpgsea.rngEnv()
+    rng0 <- if (exists(".Random.seed", envir = seed.env, inherits = FALSE)) {
+      get(".Random.seed", envir = seed.env)
     } else {
       NULL
     }
@@ -182,13 +188,14 @@ pgx.gseaEnrichment <- function(gene_sets,
       ),
       error = function(e) .hpgsea.failed(e)
     )
-    ## hpgsea permutes with dqrng: keep the caller's RNG stream untouched
+    ## restore the caller's RNG stream (and remove the seed the engine
+    ## created when the caller had none)
     if (is.null(rng0)) {
-      if (exists(".Random.seed", envir = globalenv())) {
-        rm(".Random.seed", envir = globalenv())
+      if (exists(".Random.seed", envir = seed.env, inherits = FALSE)) {
+        rm(".Random.seed", envir = seed.env)
       }
     } else {
-      assign(".Random.seed", rng0, envir = globalenv())
+      assign(".Random.seed", rng0, envir = seed.env)
     }
     ok <- !is.null(res) && is.data.frame(res) && nrow(res) > 0 &&
       all(c("set", "p_value", "adj_p_value", "ES", "NES") %in% colnames(res))
@@ -217,30 +224,33 @@ pgx.gseaEnrichment <- function(gene_sets,
 
 #' @title Engine lower bound for the gene-set size
 #' @description The engine cannot score a set of one gene, so a min_size
-#'   below 2 is raised, with a warning that names the single-gene sets it
-#'   drops: otherwise a caller asking for min_size = 1 cannot tell that
-#'   they are gone.
+#'   below 2 is raised. When that drops ranked single-gene sets a warning
+#'   names them: otherwise a caller asking for min_size = 1 cannot tell that
+#'   they are gone. No set dropped, no warning.
 #' @noRd
 .hpgsea.minSize <- function(min_size, gnames, size) {
   min_size <- if (length(min_size) == 0 || is.na(min_size)) 2L else min_size
   if (min_size >= 2L) return(min_size)
+  ## nothing is dropped when no ranked set has a single gene: no warning
   singles <- names(size)[size == 1L]
-  what <- if (length(singles) == 0) {
-    "no ranked gene set has a single gene"
-  } else {
-    paste0(
+  if (length(singles) > 0) {
+    warning(
+      "[pgx.gseaEnrichment] min_size=", min_size, " is raised to 2: the ",
+      "hpgsea engine cannot score single-gene gene sets; ",
       length(singles), " ranked single-gene gene set(s) are dropped: ",
       paste(utils::head(singles, 10), collapse = ", "),
-      if (length(singles) > 10) ", ..." else ""
+      if (length(singles) > 10) ", ..." else "",
+      call. = FALSE
     )
   }
-  warning(
-    "[pgx.gseaEnrichment] min_size=", min_size, " is raised to 2: the ",
-    "hpgsea engine cannot score single-gene gene sets; ", what,
-    call. = FALSE
-  )
   2L
 }
+
+#' @title Environment holding the caller's RNG stream
+#' @description set.seed() (and hence the engine, which seeds internally)
+#'   stores .Random.seed in .GlobalEnv, so the caller's stream lives there.
+#' @noRd
+.hpgsea.rngEnv <- function() globalenv()
 
 #' @title Call the hpGSEA engine
 #' @description The one call into the engine, looked up at call time (not

@@ -40,6 +40,6 @@ Tokens are extracted from the selected annotation column by
   (the set of drugs annotated with that token), and GSEA ranks them
   against the NES vector. Useful for AI report generation where the
   report context only has the drug-level table and needs MOA-level signal
-  on the fly. A failure of the GSEA engine raises an error; an empty
-  return therefore means that nothing was enriched.
+  on the fly. A failure of the GSEA engine raises an error (with the
+  engine's warning), so an empty return means that nothing was enriched.
 }

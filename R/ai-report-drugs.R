@@ -207,8 +207,8 @@ drugs.enrichmentTable <- function(pgx, method, contrast,
 #'   (the set of drugs annotated with that token), and GSEA ranks them
 #'   against the NES vector. Useful for AI report generation where the
 #'   report context only has the drug-level table and needs MOA-level signal
-#'   on the fly. A failure of the GSEA engine raises an error; an empty
-#'   return therefore means that nothing was enriched.
+#'   on the fly. A failure of the GSEA engine raises an error (with the
+#'   engine's warning), so an empty return means that nothing was enriched.
 #'
 drugs.moaEnrichment <- function(dsea_table, field = c("moa", "target"),
                                 nperm = 5000) {
@@ -235,7 +235,20 @@ drugs.moaEnrichment <- function(dsea_table, field = c("moa", "target"),
   ## engine leaves them out. The engine cannot permute a one-drug set: its
   ## NES/pval stay NA, as fgsea reported no NES/pval for a singleton when
   ## only some drugs had the annotation.
-  res <- suppressWarnings(pgx.gseaEnrichment(gmt, rnk, nperm = nperm, stat_column = FALSE))
+  ## the engine reports a failure by warning and returning its empty
+  ## result, which must not become an all-NA table below: catch it and raise
+  res <- tryCatch(
+    withCallingHandlers(
+      pgx.gseaEnrichment(gmt, rnk, nperm = nperm, stat_column = FALSE),
+      warning = function(w) {
+        if (grepl("engine failed", conditionMessage(w), fixed = TRUE)) {
+          stop(w)
+        }
+      }
+    ),
+    error = function(e) e
+  )
+  if (inherits(res, "condition")) stop(res)
   if (is.null(res) || !is.data.frame(res)) return(NULL)
   missing <- setdiff(names(gmt), res$pathway)
   if (length(missing) > 0) {
