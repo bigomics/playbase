@@ -98,7 +98,12 @@
   stats <- stats[!duplicated(names(stats))]
   if (length(stats) < 3) return(empty_out())
 
-  ## hpgsea requires at least 2 ranked members
+  ## hpgsea requires at least 2 ranked members. Count the ranked members of
+  ## every set first (reported as `size`); sets with fewer than 2 are left
+  ## out of the test and reported as untested.
+  size0 <- vapply(gene_sets, function(s) {
+    length(unique(as.character(s[s %in% names(stats)])))
+  }, integer(1), USE.NAMES = FALSE)
   gene_sets <- lapply(gene_sets, function(s) {
     s <- unique(as.character(s[s %in% names(stats)]))
     if (length(s) < 2) character(0) else s
@@ -155,7 +160,7 @@
   out <- data.frame(
     pathway = names(gene_sets),
     pval = NA_real_, padj = NA_real_, ES = NA_real_, NES = NA_real_,
-    size = lengths(gene_sets, use.names = FALSE),
+    size = size0,
     stringsAsFactors = FALSE, check.names = FALSE
   )
   if (!is.null(res) && nrow(res) > 0) {
@@ -237,6 +242,7 @@
   stats <- sort(stats, decreasing = TRUE)
   genes <- names(stats)
   n <- length(stats)
+  W <- abs(unname(stats))
   set_pos <- lapply(gene_sets, function(s) sort(match(s, genes)))
 
   for (k in seq_along(gene_sets)) {
@@ -245,7 +251,7 @@
     if (length(pos) == 0 || is.na(NES[k])) next
     m <- length(pos)
     ## running sum at the set genes, oriented by the test direction
-    run <- seq_len(m) * abs(stats)[pos] / sum(abs(stats)[pos]) -
+    run <- seq_len(m) * W[pos] / sum(W[pos]) -
       (pos - seq_len(m)) / (n - m)
     run <- run * sign(NES[k])
     ## positive enrichment: the LAST of the tied maxima, as fgsea's

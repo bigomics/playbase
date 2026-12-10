@@ -95,9 +95,7 @@ scan_packages <- function(path='R') {
     "metaLINCS" = github_url("bigomics/metaLINCS"),
     "NPM" = github_url("bigomics/NPM")
   )
-  ## the DESCRIPTION Remotes: file formats are kept as before
   remotes.url[names(both.remotes.url)] <- both.remotes.url
-  both.remotes.url["grimon"] <- remotes.url["grimon"]
 
   pkg.remotes <- remotes.url[names(remotes.url) %in% pkg.used]
   import.only <- setdiff(names(pkg.remotes), names(both.remotes.url))

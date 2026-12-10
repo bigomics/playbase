@@ -17,7 +17,7 @@
   ns <- topenv(environment())
   ## inherits = TRUE: an importFrom binding lives in the imports environment,
   ## a parent of the namespace, and already provides the function
-  if (!exists("hpgsea", envir = ns) &&
+  if (!exists("hpgsea", envir = ns, inherits = TRUE) &&
       requireNamespace("hpgsea", quietly = TRUE)) {
     assign("hpgsea", get("hpgsea", envir = asNamespace("hpgsea")), envir = ns)
   }

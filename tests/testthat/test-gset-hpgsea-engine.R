@@ -207,6 +207,9 @@ test_that("gene sets with fewer than two ranked genes do not abort the engine", 
   )
   expect_true(is.na(res$pval[res$pathway == "ONE"]))
   expect_true(is.na(res$pval[res$pathway == "OUT"]))
+  ## untested sets report their number of ranked members, not 0
+  expect_equal(res$size[res$pathway == "ONE"], 1L)
+  expect_equal(res$size[res$pathway == "OUT"], 0L)
 })
 
 
