@@ -100,12 +100,12 @@ test_that("wgcna.plotModuleTrajectory with end does not distort the non-rho layo
 
   captured <- NULL
   testthat::local_mocked_bindings(
-    plot.default = function(x, ...) {
-      captured <<- x
+    wgcna.plotModuleTrajectory.scatter = function(pos, xlab, ylab, cex, pch, col) {
+      captured <<- pos
       graphics::plot.new()
-      graphics::plot.window(range(x[, 1]), range(x[, 2]))
+      graphics::plot.window(range(pos[, 1]), range(pos[, 2]))
     },
-    .package = "graphics"
+    .package = "playbase"
   )
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
