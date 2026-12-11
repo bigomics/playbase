@@ -135,13 +135,188 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 })
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
+  # An environment is a mutable reference, so the mock can append to it
+  # without rebinding a local variable that would be lost afterwards.
+  seen <- new.env()
+  seen$log <- list()
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) {
+      seen$log <- append(seen$log, list(list(board = board, config = config)))
+      list(text = "immune response title", metadata = list())
+    },
+    .package = "omicsai"
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
-  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras, from = "extras")
+  ai <- list(llm_model = "gpt-5", credentials = NULL, timeout_seconds = 30, retries = 1)
+  desc <- suppressMessages(
+    wgcna.create_module_titles(list(), ai, extras = extras, from = "extras")
+  )
 
   expect_equal(names(desc), "MEblue")
-  expect_true(grepl("blue module summary", desc[["MEblue"]]))
+  expect_equal(desc[["MEblue"]], "immune response title")
+  # The stored summary must reach the prompt, and the model id must pass through.
+  call1 <- seen$log[[1]]
+  expect_true(grepl("blue module summary", call1$board, fixed = TRUE))
+  expect_equal(call1$config$model, "gpt-5")
+})
+
+test_that("wgcna.create_module_titles skips a module when the LLM returns an empty title", {
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) list(text = "", metadata = list()),
+    .package = "omicsai"
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary", title = "old title"))
+  desc <- suppressMessages(
+    wgcna.create_module_titles(list(), list(llm_model = "gpt-5"),
+                              extras = extras, from = "extras")
+  )
+
+  # An empty answer must not blank (or create) a title entry.
+  expect_null(desc)
+})
+
+test_that("wgcna.create_module_titles is best-effort when the LLM call fails", {
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) stop("provider timeout"),
+    .package = "omicsai"
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary", title = "old title"))
+  ai <- list(llm_model = "gpt-5")
+
+  # Default: the failure is reported and the module skipped, without aborting.
+  expect_null(suppressMessages(
+    wgcna.create_module_titles(list(), ai, extras = extras, from = "extras")
+  ))
+  # warn: reported as a warning, result still NULL (stored title kept).
+  expect_warning(
+    suppressMessages(
+      wgcna.create_module_titles(list(), c(ai, list(on_error = "warn")),
+                                extras = extras, from = "extras")
+    ),
+    "title query failed"
+  )
+  # abort: the error propagates, as the caller asked for.
+  expect_error(
+    suppressMessages(
+      wgcna.create_module_titles(list(), c(ai, list(on_error = "abort")),
+                                extras = extras, from = "extras")
+    ),
+    "title query failed"
+  )
+})
+
+test_that("one module's failed title query does not abort the other modules", {
+  n <- 0L
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) {
+      n <<- n + 1L
+      if (n == 1L) stop("provider timeout")
+      list(text = "second title", metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  extras <- list(
+    MEblue = list(summary = "blue module summary"),
+    MEturquoise = list(summary = "turquoise module summary")
+  )
+  desc <- suppressMessages(
+    wgcna.create_module_titles(list(), list(llm_model = "gpt-5"),
+                              extras = extras, from = "extras")
+  )
+
+  expect_equal(names(desc), "MEturquoise")
+})
+
+test_that("wgcna.create_module_titles skips modules with no stored summary", {
+  seen <- 0L
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) {
+      seen <<- seen + 1L
+      list(text = "a title", metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  extras <- list(
+    MEblue = list(summary = "blue module summary"),
+    MEturquoise = list()  # no summary stored, e.g. failed summarisation
+  )
+  desc <- suppressMessages(
+    wgcna.create_module_titles(list(), list(llm_model = "gpt-5"),
+                              extras = extras, from = "extras")
+  )
+
+  expect_equal(names(desc), "MEblue")
+  expect_equal(seen, 1L)  # the LLM is asked only for the module with a summary
+})
+
+test_that("wgcna.create_module_titles falls back to GSEA results when extras are absent", {
+  seen <- new.env()
+  seen$log <- list()
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) {
+      seen$log <- append(seen$log, list(board))
+      list(text = "gsea title", metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  wgcna <- list(
+    me.genes = list(MEblue = c("g1", "g2")),
+    ## WGCNAplus returns per-module data frames with a `geneset` column
+    ## (default numeric row names), as run_enrichment_methods builds them.
+    gsea = list(MEblue = data.frame(
+      geneset = c("regulatory region", "immune response"),
+      score = c(2, 1),
+      stringsAsFactors = FALSE
+    ))
+  )
+  desc <- suppressMessages(
+    wgcna.create_module_titles(wgcna, list(llm_model = "gpt-5"), from = "gsea")
+  )
+
+  expect_equal(desc[["MEblue"]], "gsea title")
+  expect_true(grepl("regulatory region", seen$log[[1]], fixed = TRUE))
+})
+
+test_that("wgcna.create_module_titles orders GSEA gene sets by significance", {
+  seen <- new.env()
+  seen$log <- list()
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) {
+      seen$log <- append(seen$log, list(board))
+      list(text = "gsea title", metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  ## Stored order is deliberately NOT by significance: q.value ascending would
+  ## put "beta set" first, so the order the prompt lists proves the sort ran.
+  wgcna <- list(
+    me.genes = list(MEblue = c("g1", "g2")),
+    gsea = list(MEblue = data.frame(
+      geneset = c("alpha set", "beta set", "gamma set"),
+      q.value = c(0.9, 0.1, 0.5),
+      stringsAsFactors = FALSE
+    ))
+  )
+  desc <- suppressMessages(
+    wgcna.create_module_titles(wgcna, list(llm_model = "gpt-5"), from = "gsea")
+  )
+
+  expect_equal(desc[["MEblue"]], "gsea title")
+  ## q.value ascending: beta (0.1), gamma (0.5), alpha (0.9).
+  gs <- strsplit(sub(".*Input: ", "", seen$log[[1]]), "; ")[[1]]
+  expect_equal(gs, c("beta set", "gamma set", "alpha set"))
 })
