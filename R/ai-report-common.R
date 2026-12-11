@@ -172,6 +172,18 @@
   values <- values[!is.na(values) & nzchar(values)]
   tab <- table(values)
   if (!length(tab)) return("-")
+  ## table() sorts alphabetically, but the logFC sign follows the contrast
+  ## matrix (positive coefficient = first-named group). Order the groups by
+  ## the matrix so the "Modeled groups" line cannot contradict the signs
+  ## (bigomics/playbase#583).
+  cm <- pgx$model.parameters$contr.matrix
+  if (!is.null(cm) && contrast %in% colnames(cm)) {
+    pos <- rownames(cm)[which(cm[, contrast] > 0)]
+    neg <- rownames(cm)[which(cm[, contrast] < 0)]
+    ord <- c(intersect(pos, names(tab)), intersect(neg, names(tab)),
+             setdiff(names(tab), c(pos, neg)))
+    tab <- tab[ord]
+  }
   paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
 }
 

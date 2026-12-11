@@ -170,6 +170,24 @@ markdownToPDF <- function(text, file, tmpdir = NULL, engine = "pdflatex",
   list(text = text, file = file, tmpdir = tmpdir, logo = logo, ext = ext)
 }
 
+#' Ask the LLM a single question and return the response text
+#'
+#' Thin compatibility wrapper over the omicsai text backend: the direct
+#' ellmer/tidyprompt dispatch this used to hold was removed in cdc23cb10 when
+#' model handling moved to omicsai. Failures propagate to the caller; callers
+#' that treat the answer as optional must catch them (see .wgcna_title_ask()).
+#'
+#' @param question Character scalar, the user prompt.
+#' @param model Model id; `NULL` falls back to omicsai's ambient default.
+#' @param ... Passed on to \code{omicsai::omicsai_config()} (e.g.
+#'   \code{credentials}, \code{timeout_seconds}).
+#' @return The response text (character scalar).
+#' @export
+ai.ask <- function(question, model = NULL, ...) {
+  cfg <- omicsai::omicsai_config(model = model, ...)
+  omicsai::omicsai_gen_text(question, config = cfg)$text
+}
+
 # Keep final artifact checks in one helper so every render verifies that Quarto
 # produced a non-empty file before replacing the caller's requested destination.
 .markdownToPDF_copy <- function(out.file, file) {
