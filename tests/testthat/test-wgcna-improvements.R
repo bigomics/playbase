@@ -320,3 +320,35 @@ test_that("wgcna.create_module_titles orders GSEA gene sets by significance", {
   gs <- strsplit(sub(".*Input: ", "", seen$log[[1]]), "; ")[[1]]
   expect_equal(gs, c("beta set", "gamma set", "alpha set"))
 })
+
+test_that("wgcna.create_module_titles orders GSEA gene sets by score descending", {
+  seen <- new.env()
+  seen$log <- list()
+  testthat::local_mocked_bindings(
+    omicsai_config = function(...) list(...),
+    omicsai_gen_text = function(board, config, ...) {
+      seen$log <- append(seen$log, list(board))
+      list(text = "gsea title", metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  ## Stored order is deliberately NOT by score: descending score would put
+  ## "beta set" first, so the order the prompt lists proves the sort ran.
+  wgcna <- list(
+    me.genes = list(MEblue = c("g1", "g2")),
+    gsea = list(MEblue = data.frame(
+      geneset = c("alpha set", "beta set", "gamma set"),
+      score = c(1, 3, 2),
+      stringsAsFactors = FALSE
+    ))
+  )
+  desc <- suppressMessages(
+    wgcna.create_module_titles(wgcna, list(llm_model = "gpt-5"), from = "gsea")
+  )
+
+  expect_equal(desc[["MEblue"]], "gsea title")
+  ## score descending: beta (3), gamma (2), alpha (1).
+  gs <- strsplit(sub(".*Input: ", "", seen$log[[1]]), "; ")[[1]]
+  expect_equal(gs, c("beta set", "gamma set", "alpha set"))
+})
