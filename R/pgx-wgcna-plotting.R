@@ -928,6 +928,15 @@ wgcna.plotPowerAnalysis_multi <- function(exprList,
   }
 }
 
+## Draw the module scatter for wgcna.plotModuleTrajectory(). Extracted as a
+## separate internal function so unit tests can capture the 2D layout by
+## mocking it: mocking the graphics::plot.default S3 method is unreliable
+## because R caches the first method resolution for the whole session, so a
+## mock installed after anything has already plotted is silently ignored.
+wgcna.plotModuleTrajectory.scatter <- function(pos, xlab, ylab, cex, pch, col) {
+  plot(pos, xlab = xlab, ylab = ylab, cex = cex, pch = pch, col = col)
+}
+
 #' Plot module trajectory estimation. The trajectory is estimated as
 #' TSP solution connecting modules with highest cumulative path
 #' correlation or lowest cumulative distance. This may suggest how
@@ -1045,7 +1054,7 @@ wgcna.plotModuleTrajectory <- function(wgcna, start=NULL, k=NULL, end=NULL,
     cc <- sub("^ME","",rownames(MErho))
     cx <- me.size[rownames(MErho)]
     cx <- 4 * cex * (0.15 + cx / max(cx))**0.5
-    plot(pos, xlab="PC1", ylab="PC2", cex=cx, pch=pch1, col=cc)
+    wgcna.plotModuleTrajectory.scatter(pos, xlab="PC1", ylab="PC2", cex=cx, pch=pch1, col=cc)
     
     ## draw trajectory with arrows
     traj <- cbind(ee[1:(len-1)], ee[2:len])
