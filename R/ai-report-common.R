@@ -172,7 +172,22 @@
   values <- values[!is.na(values) & nzchar(values)]
   tab <- table(values)
   if (!length(tab)) return("-")
-  paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
+  ## Order the groups as named in the contrast "[prefix:]G1_vs_G2[@suffix]",
+  ## matching the label assignment in contrastAsLabels.col. table() sorts
+  ## alphabetically, which can contradict the order in the contrast name.
+  nm <- names(tab)
+  parts <- strsplit(contrast, "_vs_")[[1]]
+  if (length(parts) >= 2L) {
+    grp1 <- sub(".*:", "", parts[1])
+    grp2 <- sub("@.*", "", parts[2])
+    pref <- c(match(grp1, nm), match(grp2, nm))
+    pref <- pref[!is.na(pref)]
+    if (length(pref)) {
+      nm <- c(nm[pref], setdiff(nm, nm[pref]))
+      tab <- tab[nm]
+    }
+  }
+  paste0(nm, " (n=", as.integer(tab), ")", collapse = " vs ")
 }
 
 .ai_report_get_contrast_context <- function(pgx, contrast, max_levels = 8L) {

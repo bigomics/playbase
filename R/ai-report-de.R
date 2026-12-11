@@ -53,8 +53,12 @@
     annotation = info$title,
     logFC = omicsai::omicsai_format_num(mx$meta.fx[ord], 3L),
     q = omicsai::omicsai_format_pvalue(mx$meta.q[ord]),
-    avg_first = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
-    avg_second = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    ## avg.1 = mean over samples with coefficient > 0, i.e. the first group
+    ## named in the contrast; avg.0 = coefficient < 0, the second group.
+    ## avg_first must follow the logFC sign convention (positive = elevated
+    ## in the first named group).
+    avg_first = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    avg_second = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
     significant_methods = paste0(support, "/", ncol(qmat)),
     sign_agreement = paste0(round(100 * sign_consistent), "%"),
     stringsAsFactors = FALSE,
