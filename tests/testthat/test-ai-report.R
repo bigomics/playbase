@@ -22,6 +22,27 @@ test_that(".ai_report_normheadings delegates heading spacing to omicsai", {
   expect_equal(.ai_report_normheadings(input), expected)
 })
 
+test_that(".ai_report_get_contrast_groups orders groups like the contrast matrix", {
+  # table() sorts alphabetically, but logFC signs follow the contrast matrix;
+  # "Modeled groups" must not contradict them (bigomics/playbase#583).
+  pgx <- list(
+    contrasts = data.frame(treated_vs_ctrl =
+                             c("control", "treated", "control", "treated")),
+    model.parameters = list(
+      contr.matrix = matrix(c(-1, 1), nrow = 2L,
+                            dimnames = list(c("control", "treated"),
+                                            "treated_vs_ctrl"))
+    )
+  )
+  expect_equal(.ai_report_get_contrast_groups(pgx, "treated_vs_ctrl"),
+               "treated (n=2) vs control (n=2)")
+
+  # Without a contrast matrix, keep the old alphabetical order.
+  pgx$model.parameters <- NULL
+  expect_equal(.ai_report_get_contrast_groups(pgx, "treated_vs_ctrl"),
+               "control (n=2) vs treated (n=2)")
+})
+
 test_that(".pathways_meta_fx recovers direction when meta.fx is NaN", {
   # Reproduces the GSEA "no enrichment" bug: meta.fx is NaN (member-gene average
   # undefined for sparse/multi-omics sets) while per-method effects exist.
