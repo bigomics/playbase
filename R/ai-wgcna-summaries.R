@@ -295,11 +295,10 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 }
 
 # Titles are decorative, so one failed LLM call must never halt compute
-# (bigomics/playbase#583). Route through the omicsai backend: the old ai.ask()
-# helper was removed in cdc23cb10 as "superseded by omicsai".
+# (bigomics/playbase#583): catch what ai.ask() propagates and skip the title.
 .wgcna_title_ask <- function(q, model) {
   tryCatch(
-    omicsai::omicsai_gen_text(q, config = omicsai::omicsai_config(model = model))$text,
+    ai.ask(q, model),
     error = function(e) {
       info("[wgcna.create_module_titles] title skipped: ", conditionMessage(e))
       NULL
