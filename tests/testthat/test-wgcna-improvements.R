@@ -149,6 +149,29 @@ test_that("wgcna.create_module_titles picks up the extras passed in, not a hardc
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
 })
 
+test_that("wgcna.create_module_titles forwards AI options to the omicsai backend", {
+  captured <- NULL
+  testthat::local_mocked_bindings(
+    omicsai_config = function(model = NULL, ...) {
+      captured <<- c(list(model = model), list(...))
+      NULL
+    },
+    omicsai_gen_text = function(template, params = NULL, config = NULL, cache = NULL) {
+      list(text = "title")
+    },
+    .package = "omicsai"
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary"))
+  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras,
+                                     from = "extras", credentials = "cred",
+                                     timeout_seconds = 5)
+
+  expect_equal(desc[["MEblue"]], "title")
+  expect_equal(captured$credentials, "cred")
+  expect_equal(captured$timeout_seconds, 5)
+})
+
 test_that("wgcna.create_module_titles skips a module when the title call fails", {
   testthat::local_mocked_bindings(
     omicsai_gen_text = function(...) stop("provider down"),

@@ -178,8 +178,8 @@
   ## (bigomics/playbase#583).
   cm <- pgx$model.parameters$contr.matrix
   if (!is.null(cm) && contrast %in% colnames(cm)) {
-    pos <- rownames(cm)[cm[, contrast] > 0]
-    neg <- rownames(cm)[cm[, contrast] < 0]
+    pos <- rownames(cm)[which(cm[, contrast] > 0)]
+    neg <- rownames(cm)[which(cm[, contrast] < 0)]
     ord <- c(intersect(pos, names(tab)), intersect(neg, names(tab)),
              setdiff(names(tab), c(pos, neg)))
     tab <- tab[ord]

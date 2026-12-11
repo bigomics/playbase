@@ -268,7 +268,9 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
     ## add short module descriptions (note: perhaps we should add in summary)
     descr <- wgcna.create_module_titles(
-      pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras")
+      pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras",
+      credentials = ai$credentials, timeout_seconds = ai$timeout_seconds,
+      retries = ai$retries)
     for(m in names(descr)) {
       pgx$ai$wgcna$extras[[m]]$title <- descr[[m]]
     }
@@ -284,7 +286,9 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
     ## add short module descriptions (note: perhaps we should add in summary)
     descr <- wgcna.create_module_titles(
-      pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras")
+      pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras",
+      credentials = ai$credentials, timeout_seconds = ai$timeout_seconds,
+      retries = ai$retries)
     for(m in names(descr)) {
       pgx$ai$wgcna_mox$extras[[m]]$title <- descr[[m]]
     }
@@ -296,9 +300,9 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
 # Titles are decorative, so one failed LLM call must never halt compute
 # (bigomics/playbase#583): catch what ai.ask() propagates and skip the title.
-.wgcna_title_ask <- function(q, model) {
+.wgcna_title_ask <- function(q, model, ...) {
   tryCatch(
-    ai.ask(q, model),
+    ai.ask(q, model, ...),
     error = function(e) {
       info("[wgcna.create_module_titles] title skipped: ", conditionMessage(e))
       NULL
@@ -317,7 +321,10 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 #'   or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.
 #' @param from Either \code{"extras"} (use \code{extras}) or anything else to
 #'   fall back to \code{wgcna$gsea}.
-wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras") {
+#' @param ... Passed on to the omicsai backend via \code{ai.ask()} (e.g.
+#'   \code{credentials}, \code{timeout_seconds}), matching what the summary
+#'   path honours.
+wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras", ...) {
   desc <- c()
   has.extras <- !is.null(extras)
 
@@ -327,8 +334,8 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras")
     for(m in names(extras)) {
       summ <- extras[[m]]$summary
       q <- paste(cc, summ)
-      t <- .wgcna_title_ask(q, model)
-      if (!is.null(t)) desc[m] <- t
+      title <- .wgcna_title_ask(q, model, ...)
+      if (!is.null(title)) desc[m] <- title
     }
   } else if(!is.null(wgcna$gsea))  {
     message("creating titles using gsea results")
@@ -339,8 +346,8 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras")
       topsets <- gsub(".*[:]|\\(.*","",topsets)
       topsets <- paste0(trimws(topsets), collapse="; ")
       q <- paste(cc, topsets)
-      t <- .wgcna_title_ask(q, model)
-      if (!is.null(t)) desc[m] <- t
+      title <- .wgcna_title_ask(q, model, ...)
+      if (!is.null(title)) desc[m] <- title
     }
   } else {
     message("[wgcna.create_module_titles] ERROR. No module summaries found.")
