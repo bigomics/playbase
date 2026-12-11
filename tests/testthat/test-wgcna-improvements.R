@@ -136,7 +136,10 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    omicsai_gen_text = function(template, params = NULL, config = NULL, cache = NULL) {
+      list(text = paste("title for:", template))
+    },
+    .package = "omicsai"
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
@@ -144,4 +147,16 @@ test_that("wgcna.create_module_titles picks up the extras passed in, not a hardc
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles skips a module when the title call fails", {
+  testthat::local_mocked_bindings(
+    omicsai_gen_text = function(...) stop("provider down"),
+    .package = "omicsai"
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary"))
+  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras, from = "extras")
+
+  expect_length(desc, 0)
 })

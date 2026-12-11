@@ -12,7 +12,7 @@ wgcna.create_module_titles(wgcna, model, extras = NULL, from = "extras")
 \arguments{
 \item{wgcna}{WGCNA result object (used for the GSEA fallback only).}
 
-\item{model}{LLM model id passed to \code{ai.ask()}.}
+\item{model}{LLM model id passed to the omicsai text backend.}
 
 \item{extras}{Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.}
