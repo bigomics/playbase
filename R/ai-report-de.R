@@ -198,7 +198,7 @@ de_build_report_tables <- function(slice, pgx, ntop = 50L, cross_n = 50L) {
   sample_metadata <- .ai_report_get(pgx, "sample_metadata")
   contrast_summary <- .de_contrast_summary(pgx, slice)
   cross_contrast <- .de_cross_contrast_table(pgx, slice, n = cross_n)
-  groups <- setNames(contrast_summary$modeled_groups, contrast_summary$contrast)
+  groups <- stats::setNames(contrast_summary$modeled_groups, contrast_summary$contrast)
   contrast_detail <- .de_contrast_detail(pgx, slice, groups, ntop = ntop,
                                          feature = feature)
   contrasts_block <- paste(

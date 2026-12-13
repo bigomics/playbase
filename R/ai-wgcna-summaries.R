@@ -319,8 +319,8 @@ wgcna.create_module_titles <- function(wgcna, model, extras = NULL, from = "extr
     inputs <- lapply(pending, function(entry) entry$summary)
   } else {
     modules <- names(wgcna$me.genes)
-    inputs <- setNames(lapply(modules, function(module) {
-      topsets <- head(rownames(wgcna$gsea[[module]]), 100L)
+    inputs <- stats::setNames(lapply(modules, function(module) {
+      topsets <- utils::head(rownames(wgcna$gsea[[module]]), 100L)
       paste(trimws(gsub(".*[:]|\\(.*", "", topsets)), collapse = "; ")
     }), modules)
   }
