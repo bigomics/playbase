@@ -89,7 +89,16 @@ test_that("DE report evidence uses modeled direction, not alphabetical labels", 
   pgx$model.parameters$contr.matrix <- -weights
   expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups,
                    "Positive: Control (n=2); negative: Treatment (n=2)")
+  pgx$model.parameters <- list(
+    contr.matrix = matrix(c(1, -1), ncol = 1,
+                          dimnames = list(c("Treatment", "Control"), contrast)),
+    exp.matrix = weights
+  )
+  expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups, positive_side)
+  pgx$contrasts <- sign(weights)
+  unknown <- "Direction unavailable (missing signed weights or named groups)"
+  expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups, unknown)
+  pgx$contrasts <- labeled
   pgx$model.parameters <- NULL
-  expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups,
-                   "Direction unavailable (sample labels and model weights could not be matched)")
+  expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups, unknown)
 })

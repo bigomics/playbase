@@ -66,18 +66,28 @@
 # position. Neither alphabetical label order nor the display name defines sign.
 .de_modeled_groups <- function(pgx, contrast) {
   labels <- pgx$contrasts
-  weights <- pgx$model.parameters$contr.matrix
-  unknown <- "Direction unavailable (sample labels and model weights could not be matched)"
+  model <- pgx$model.parameters
+  # Legacy designs can have group-level contr.matrix rows; exp.matrix is
+  # the corresponding sample-level fit matrix when it is stored.
+  weights <- model$exp.matrix
+  if (!contrast %in% colnames(weights) || is.null(rownames(weights))) {
+    weights <- model$contr.matrix
+  }
+  unknown <- "Direction unavailable (missing signed weights or named groups)"
   if (!contrast %in% colnames(weights) || !contrast %in% colnames(labels) ||
       is.null(rownames(weights)) || is.null(rownames(labels))) return(unknown)
 
   w <- weights[, contrast]
-  groups <- as.character(labels[match(rownames(weights), rownames(labels)), contrast])
+  groups <- trimws(as.character(labels[match(rownames(weights), rownames(labels)), contrast]))
   positive <- which(is.finite(w) & w > 0)
   negative <- which(is.finite(w) & w < 0)
   used <- c(positive, negative)
   if (!length(positive) || !length(negative) ||
       anyNA(groups[used]) || any(!nzchar(groups[used]))) return(unknown)
+  # Old PGX objects can store signed codes instead of names. Do not invent
+  # group labels for those objects based on the display name of the contrast.
+  named_groups <- unique(groups[used])
+  if (all(named_groups %in% c("-1", "0", "1")) && "-1" %in% named_groups) return(unknown)
 
   describe <- function(idx) {
     counts <- table(groups[idx])
