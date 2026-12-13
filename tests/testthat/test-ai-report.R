@@ -46,3 +46,50 @@ test_that(".pathways_meta_fx leaves finite meta.fx untouched", {
   mx <- list(meta.fx = c(A = 1.5, B = -2.0), fc = NULL)
   expect_equal(.pathways_meta_fx(mx, c(TRUE, TRUE)), c(A = 1.5, B = -2.0))
 })
+
+test_that("DE report evidence uses modeled direction, not alphabetical labels", {
+  contrast <- "Treatment_vs_Control"
+  labels <- c(s1 = "Control", s2 = "Treatment", s3 = "Control",
+              s4 = "Treatment", s5 = "Excluded")
+  labeled <- matrix(labels, ncol = 1, dimnames = list(names(labels), contrast))
+  weights <- makeContrastsFromLabelMatrix(labeled)[c("s4", "s3", "s5", "s1", "s2"), , drop = FALSE]
+  pgx <- list(
+    datatype = "transcriptomics",
+    samples = data.frame(condition = labels, row.names = names(labels)),
+    X = matrix(0, nrow = 2, ncol = length(labels)),
+    contrasts = labeled,
+    model.parameters = list(contr.matrix = weights)
+  )
+  mx <- data.frame(meta.fx = c(3, -2), meta.q = c(0.001, 0.002),
+                   avg.0 = c(2, 4), avg.1 = c(5, 2),
+                   fc = I(matrix(c(3, -2), ncol = 1)),
+                   q = I(matrix(c(0.001, 0.002), ncol = 1)),
+                   row.names = c("MarkerUp", "MarkerDown"))
+  slice <- list(meta = setNames(list(mx), contrast))
+
+  evidence <- de_build_report_tables(slice, pgx)
+  positive_side <- "Positive: Treatment (n=2); negative: Control (n=2)"
+  expect_identical(evidence$data$contrast_summary$modeled_groups, positive_side)
+  expect_match(evidence$text, positive_side, fixed = TRUE)
+  expect_match(evidence$text, "Do not infer direction from the contrast name", fixed = TRUE)
+  expect_match(evidence$text, "avg_positive", fixed = TRUE)
+  expect_match(evidence$text, "avg_negative", fixed = TRUE)
+  marker <- .de_gene_table(pgx, mx, "up")
+  expect_identical(marker$avg_positive, omicsai::omicsai_format_num(5, 3L))
+  expect_identical(marker$avg_negative, omicsai::omicsai_format_num(2, 3L))
+  expect_match(evidence$text, "Reliable upregulated markers.*MarkerUp.*Reliable downregulated markers.*MarkerDown")
+  prompt <- de_assemble_prompt(slice, pgx, list(ntop = 2L))
+  expect_match(prompt$system, "first named group means the positive-weight side", fixed = TRUE)
+  expect_match(prompt$system, "do not infer the direction of the interaction from pooled logFC", fixed = TRUE)
+  expect_match(prompt$board, positive_side, fixed = TRUE)
+  expect_identical(unname(evidence$data$cross_contrast[[contrast]]),
+                   omicsai::omicsai_format_num(mx$meta.fx, 3L))
+  expect_false(grepl("s4+s2 vs s3+s1", evidence$text, fixed = TRUE))
+
+  pgx$model.parameters$contr.matrix <- -weights
+  expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups,
+                   "Positive: Control (n=2); negative: Treatment (n=2)")
+  pgx$model.parameters <- NULL
+  expect_identical(.de_contrast_summary(pgx, slice)$modeled_groups,
+                   "Direction unavailable (sample labels and model weights could not be matched)")
+})

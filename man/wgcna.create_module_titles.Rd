@@ -7,18 +7,27 @@ available summary or from GSEA analysis. Note: this is not a module
 summary, just a short description of the module (e.g. to use as
 title).}
 \usage{
-wgcna.create_module_titles(wgcna, model, extras = NULL, from = "extras")
+wgcna.create_module_titles(
+  wgcna,
+  model,
+  extras = NULL,
+  from = "extras",
+  ai = list()
+)
 }
 \arguments{
 \item{wgcna}{WGCNA result object (used for the GSEA fallback only).}
 
-\item{model}{LLM model id passed to \code{ai.ask()}.}
+\item{model}{LLM model id for title generation.}
 
 \item{extras}{Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
-or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.}
+or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.
+Existing titles are retained.}
 
 \item{from}{Either \code{"extras"} (use \code{extras}) or anything else to
 fall back to \code{wgcna$gsea}.}
+
+\item{ai}{Report-generation options, including credentials and error policy.}
 }
 \description{
 Create 3-6 word AI-generated descriptions of WGCNA modules using

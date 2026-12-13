@@ -53,13 +53,37 @@
     annotation = info$title,
     logFC = omicsai::omicsai_format_num(mx$meta.fx[ord], 3L),
     q = omicsai::omicsai_format_pvalue(mx$meta.q[ord]),
-    avg_first = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
-    avg_second = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    avg_positive = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    avg_negative = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
     significant_methods = paste0(support, "/", ncol(qmat)),
     sign_agreement = paste0(round(100 * sign_consistent), "%"),
     stringsAsFactors = FALSE,
     check.names = FALSE
   )
+}
+
+# Pair the recorded fit weights with the sample labels, by ID rather than row
+# position. Neither alphabetical label order nor the display name defines sign.
+.de_modeled_groups <- function(pgx, contrast) {
+  labels <- pgx$contrasts
+  weights <- pgx$model.parameters$contr.matrix
+  unknown <- "Direction unavailable (sample labels and model weights could not be matched)"
+  if (!contrast %in% colnames(weights) || !contrast %in% colnames(labels) ||
+      is.null(rownames(weights)) || is.null(rownames(labels))) return(unknown)
+
+  w <- weights[, contrast]
+  groups <- as.character(labels[match(rownames(weights), rownames(labels)), contrast])
+  positive <- which(is.finite(w) & w > 0)
+  negative <- which(is.finite(w) & w < 0)
+  used <- c(positive, negative)
+  if (!length(positive) || !length(negative) ||
+      anyNA(groups[used]) || any(!nzchar(groups[used]))) return(unknown)
+
+  describe <- function(idx) {
+    counts <- table(groups[idx])
+    paste0(names(counts), " (n=", as.integer(counts), ")", collapse = ", ")
+  }
+  paste0("Positive: ", describe(positive), "; negative: ", describe(negative))
 }
 
 .de_contrast_summary <- function(pgx, slice) {
@@ -69,8 +93,7 @@
     significant <- good & mx$meta.q < 0.05
     data.frame(
       contrast = contrast,
-      modeled_groups = .ai_report_get(pgx, "contrast_groups",
-                                      contrast = contrast),
+      modeled_groups = .de_modeled_groups(pgx, contrast),
       tested = sum(good),
       significant = sum(significant),
       up = sum(significant & mx$meta.fx > 0),
@@ -111,7 +134,7 @@
   )
 }
 
-.de_contrast_detail <- function(pgx, slice, ntop, feature = "gene") {
+.de_contrast_detail <- function(pgx, slice, groups, ntop, feature = "gene") {
   labels <- c(gene = feature)
   details <- vapply(names(slice$meta), function(contrast) {
     mx <- slice$meta[[contrast]]
@@ -129,8 +152,7 @@
     }
     paste0(
       "## ", contrast, "\n\n",
-      "Modeled groups: ", .ai_report_get(pgx, "contrast_groups",
-                                         contrast = contrast), "\n\n",
+      "Modeled direction: ", groups[[contrast]], "\n\n",
       "### Reliable upregulated markers\n\n",
       up_table, "\n\n",
       "### Reliable downregulated markers\n\n",
@@ -138,6 +160,17 @@
     )
   }, character(1))
   paste(details, collapse = "\n\n---\n\n")
+}
+
+.de_direction_guidance <- function() {
+  paste(
+    "For simple contrasts, the first named group means the positive-weight side in the evidence below.",
+    "Positive logFC means higher on that side; negative logFC means lower, relative to the negative-weight side.",
+    "Do not infer direction from the contrast name or assign group-specific changes when direction is unavailable.",
+    "The avg_positive and avg_negative columns describe the corresponding sides.",
+    "For interaction contrasts (IA:), do not infer the direction of the interaction from pooled logFC or group averages.",
+    sep = "\n"
+  )
 }
 
 de_build_report_tables <- function(slice, pgx, ntop = 50L, cross_n = 50L) {
@@ -155,14 +188,22 @@ de_build_report_tables <- function(slice, pgx, ntop = 50L, cross_n = 50L) {
   sample_metadata <- .ai_report_get(pgx, "sample_metadata")
   contrast_summary <- .de_contrast_summary(pgx, slice)
   cross_contrast <- .de_cross_contrast_table(pgx, slice, n = cross_n)
-  contrast_detail <- .de_contrast_detail(pgx, slice, ntop = ntop,
+  groups <- setNames(contrast_summary$modeled_groups, contrast_summary$contrast)
+  contrast_detail <- .de_contrast_detail(pgx, slice, groups, ntop = ntop,
                                          feature = feature)
+  contrasts_block <- paste(
+    .de_direction_guidance(),
+    "",
+    paste0("- ", names(groups), ": ", groups, collapse = "\n"),
+    sep = "\n"
+  )
   params <- c(list(
     experiment_info = .ai_report_get(
       pgx, "experiment_info",
       slice = slice,
       n_contrasts = length(contrasts),
-      fallback = "(unnamed)"
+      fallback = "(unnamed)",
+      contrasts_block = contrasts_block
     ),
     contrast_summary_table = paste(
       omicsai::omicsai_format_mdtable(contrast_summary), collapse = "\n"
@@ -200,7 +241,11 @@ de_assemble_prompt <- function(slice, pgx, ai) {
   }
   ntop <- min(as.integer(ai$ntop), 50L)
   data_block <- de_build_report_tables(slice, pgx, ntop = ntop)$text
-  .ai_report_build_prompt(pgx, "de", data_block)
+  bp <- .ai_report_build_prompt(pgx, "de", data_block)
+  # The shared interpretation fragment refers to the "first named group".
+  # Define that term at the same prompt level as the shared instruction.
+  bp$system <- paste(bp$system, "## Contrast direction", .de_direction_guidance(), sep = "\n\n")
+  bp
 }
 
 #' Build the LLM jobs for the differential-expression report.
