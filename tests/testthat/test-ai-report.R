@@ -135,3 +135,17 @@ test_that("title failures are escalated according to ai$on_error", {
     "module titles failed for: MEblue"
   )
 })
+
+test_that(".wgcna_ask_title returns the first non-empty line and rejects empty text", {
+  run <- function(txt) {
+    testthat::local_mocked_bindings(
+      .ai_report_run_prompt = function(bp, ai) list(report = txt, prompt = "", usage = NULL)
+    )
+    .wgcna_ask_title("q", list())
+  }
+  expect_equal(run("\n## Immune response\nextra explanation"), "Immune response")
+  expect_equal(run("*Lipid metabolism*"), "Lipid metabolism")
+  expect_error(run(character(0)), "empty title")
+  expect_error(run(NULL), "empty title")
+  expect_error(run("  \n "), "empty title")
+})

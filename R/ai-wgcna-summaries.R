@@ -292,9 +292,12 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 # needs no separate chat helper.
 .wgcna_ask_title <- function(question, ai) {
   res <- .ai_report_run_prompt(list(system = NULL, board = question), ai)
-  title <- trimws(gsub("^[#*[:space:]]+|[*[:space:]]+$", "", res$report))
-  if (!nzchar(title)) stop("empty title returned", call. = FALSE)
-  title
+  ## first non-empty line, without leading/trailing markdown markers
+  lines <- unlist(strsplit(paste(res$report, collapse = "\n"), "\n", fixed = TRUE))
+  lines <- trimws(gsub("^[#*[:space:]]+|[*[:space:]]+$", "", lines))
+  lines <- lines[nzchar(lines)]
+  if (!length(lines)) stop("empty title returned", call. = FALSE)
+  lines[1]
 }
 
 # Attach a short `title` to each extras entry. Titles are cosmetic: by default
