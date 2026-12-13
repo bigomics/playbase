@@ -117,3 +117,21 @@ test_that("a failing title request never discards the module summaries", {
   expect_equal(out$ai$wgcna$extras$MEblue$summary, "blue summary")
   expect_null(out$ai$wgcna$extras$MEblue$title)
 })
+
+test_that("title failures are escalated according to ai$on_error", {
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, ...) {
+      list(MEblue = list(summary = "blue summary"))
+    },
+    .ai_report_run_prompt = function(bp, ai) stop("provider down")
+  )
+  pgx <- list(wgcna = list(me.genes = list(MEblue = "a")))
+  expect_error(
+    pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x:y", on_error = "abort")),
+    "module titles failed for: MEblue"
+  )
+  expect_warning(
+    pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x:y", on_error = "warn")),
+    "module titles failed for: MEblue"
+  )
+})

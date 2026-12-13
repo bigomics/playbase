@@ -297,9 +297,10 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
   title
 }
 
-# Attach a short `title` to each extras entry. Titles are cosmetic, so a failure
-# for one module (or all) never aborts the summaries just computed; it follows
-# ai$on_error like the summaries do. Existing titles are kept unless ai$force.
+# Attach a short `title` to each extras entry. Titles are cosmetic: by default
+# (ai$on_error = "skip") a failure for one module or all is logged and the
+# summaries just computed are kept. "warn"/"abort" escalate like the summaries.
+# Existing titles are kept unless ai$force.
 .wgcna_add_titles <- function(wgcna, extras, ai) {
   if (length(extras) == 0) return(extras)
   have_title <- vapply(extras, function(e) {
@@ -307,18 +308,26 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
   }, logical(1))
   todo <- if (isTRUE(ai$force)) names(extras) else names(extras)[!have_title]
   if (length(todo) == 0) return(extras)
+  .escalate <- function(msg) {
+    if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
+    if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE)
+    else info(msg)
+  }
   descr <- tryCatch(
     wgcna.create_module_titles(wgcna, ai$llm_model, extras = extras[todo],
                                from = "extras", ai = ai),
     error = function(e) {
-      msg <- paste0("[pgx.update_wgcna_summaries] module titles failed: ",
-                    conditionMessage(e))
-      if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
-      if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE)
-      else info(msg)
+      .escalate(paste0("[pgx.update_wgcna_summaries] module titles failed: ",
+                       conditionMessage(e)))
       NULL
     }
   )
+  ## create_module_titles() reports per-module failures as NA, not as errors
+  failed <- setdiff(todo, names(descr)[!is.na(descr)])
+  if (!is.null(descr) && length(failed)) {
+    .escalate(paste0("[pgx.update_wgcna_summaries] module titles failed for: ",
+                     paste(failed, collapse = ", ")))
+  }
   for (m in intersect(names(descr), names(extras))) {
     if (!is.na(descr[[m]])) extras[[m]]$title <- descr[[m]]
   }
