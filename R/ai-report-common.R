@@ -168,11 +168,32 @@
       !contrast %in% colnames(pgx$contrasts)) {
     return("-")
   }
-  values <- pgx$contrasts[, contrast]
-  values <- values[!is.na(values) & nzchar(values)]
+  labels <- pgx$contrasts[, contrast]
+  values <- labels[!is.na(labels) & nzchar(labels)]
   tab <- table(values)
   if (!length(tab)) return("-")
-  paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
+  groups <- names(tab)
+  # Order the groups by contrast direction (positive-weight groups first, then
+  # negative-weight ones, same convention as the contrast-matrix block) so the
+  # "first named group" matches the logFC sign convention used in the report
+  # rules. table() alone would order them alphabetically, which can invert the
+  # contrast relative to its modeled direction and flip the reported signs.
+  # The weights are per sample, so average them onto the per-sample group
+  # labels to recover each group's direction.
+  cm <- pgx$model.parameters$contr.matrix
+  if (!is.null(cm) && contrast %in% colnames(cm)) {
+    idx <- match(rownames(pgx$contrasts), rownames(cm))
+    keep <- !is.na(labels) & nzchar(labels)
+    if (length(idx) == length(labels) && !anyNA(idx)) {
+      gw <- tapply(cm[, contrast][idx][keep], labels[keep], mean, na.rm = TRUE)
+      pos <- names(gw)[!is.na(gw) & gw > 0]
+      neg <- names(gw)[!is.na(gw) & gw < 0]
+      ordered <- c(pos, neg, setdiff(names(gw), c(pos, neg)))
+      ordered <- ordered[ordered %in% groups]
+      groups <- c(ordered, setdiff(groups, ordered))
+    }
+  }
+  paste0(groups, " (n=", as.integer(tab[groups]), ")", collapse = " vs ")
 }
 
 .ai_report_get_contrast_context <- function(pgx, contrast, max_levels = 8L) {

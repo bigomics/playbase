@@ -7,12 +7,14 @@ available summary or from GSEA analysis. Note: this is not a module
 summary, just a short description of the module (e.g. to use as
 title).}
 \usage{
-wgcna.create_module_titles(wgcna, model, extras = NULL, from = "extras")
+wgcna.create_module_titles(wgcna, ai, extras = NULL, from = "extras")
 }
 \arguments{
 \item{wgcna}{WGCNA result object (used for the GSEA fallback only).}
 
-\item{model}{LLM model id passed to \code{ai.ask()}.}
+\item{ai}{Resolved AI options list (e.g. as returned by
+\code{.ai_resolve_defaults()}); supplies the model and provider settings
+used for the title call.}
 
 \item{extras}{Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.}

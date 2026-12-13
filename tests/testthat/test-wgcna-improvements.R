@@ -135,13 +135,37 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 })
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
+  # Mock the LLM seam (.ai_report_run_prompt) so the real omicsai prompt building
+  # still runs; the report echoes the board, which carries the module summary.
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = paste("title for:", bp$board), prompt = NULL, usage = NULL)
+    }
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
-  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras, from = "extras")
+  desc <- wgcna.create_module_titles(list(), ai = list(llm_model = "x"),
+                                     extras = extras, from = "extras")
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles skips a module whose title call fails", {
+  # A single module's LLM error must not abort the whole title pass: the
+  # failing module is skipped (and logged) while the others still get titles.
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) {
+      if (grepl("blue module summary", bp$board)) stop("provider exploded")
+      list(report = paste("title for:", bp$board), prompt = NULL, usage = NULL)
+    }
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary"),
+                 MEyellow = list(summary = "yellow module summary"))
+  desc <- wgcna.create_module_titles(list(), ai = list(llm_model = "x"),
+                                     extras = extras, from = "extras")
+
+  expect_equal(names(desc), "MEyellow")
+  expect_true(grepl("yellow module summary", desc[["MEyellow"]]))
 })
