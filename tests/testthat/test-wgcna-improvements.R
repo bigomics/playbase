@@ -136,7 +136,10 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    omicsai_gen_text = function(template, params = NULL, config = NULL, ...) {
+      list(text = paste("title for:", template))
+    },
+    .package = "omicsai"
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))

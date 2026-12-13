@@ -163,16 +163,80 @@
   colnames(cm %||% matrix(nrow = 0L, ncol = 0L))
 }
 
+.ai_report_ordered_contrast_groups <- function(pgx, contrast) {
+  raw <- as.character(pgx$contrasts[, contrast])
+  keep <- !is.na(raw) & nzchar(trimws(raw))
+  if (!any(keep)) return(character(0))
+  vals <- raw[keep]
+  uniq_vals <- unique(vals)
+
+  cm <- pgx$model.parameters$contr.matrix
+  if (!is.null(cm) && contrast %in% colnames(cm)) {
+    w <- cm[, contrast]
+    rn_c <- rownames(pgx$contrasts)
+    rn_cm <- rownames(cm)
+    if (!is.null(rn_c) && !is.null(rn_cm) && any(rn_cm %in% rn_c)) {
+      idx <- match(rn_c[keep], rn_cm)
+      w_mapped <- ifelse(is.na(idx) | is.na(w[idx]), 0, w[idx])
+      pos_groups <- unique(vals[w_mapped > 0])
+      neg_groups <- unique(vals[w_mapped < 0])
+      if (length(pos_groups) || length(neg_groups)) {
+        ordered <- c(pos_groups, setdiff(neg_groups, pos_groups))
+        return(c(ordered, setdiff(uniq_vals, ordered)))
+      }
+    } else if (is.null(rn_c) && length(w) == length(raw)) {
+      w_keep <- w[keep]
+      w_keep[is.na(w_keep)] <- 0
+      pos_groups <- unique(vals[w_keep > 0])
+      neg_groups <- unique(vals[w_keep < 0])
+      if (length(pos_groups) || length(neg_groups)) {
+        ordered <- c(pos_groups, setdiff(neg_groups, pos_groups))
+        return(c(ordered, setdiff(uniq_vals, ordered)))
+      }
+    } else if (!is.null(rn_cm) && any(uniq_vals %in% rn_cm)) {
+      w_grp <- w[match(uniq_vals, rn_cm)]
+      pos_groups <- uniq_vals[!is.na(w_grp) & w_grp > 0]
+      neg_groups <- uniq_vals[!is.na(w_grp) & w_grp < 0]
+      if (length(pos_groups) || length(neg_groups)) {
+        ordered <- c(pos_groups, setdiff(neg_groups, pos_groups))
+        return(c(ordered, setdiff(uniq_vals, ordered)))
+      }
+    }
+  }
+
+  if (grepl("_vs_", contrast, fixed = TRUE)) {
+    grp1 <- trimws(sub(".*:", "", sub("_vs_.*", "", contrast)))
+    grp0 <- trimws(sub("@.*", "", sub(".*_vs_", "", contrast)))
+    match_group <- function(target, choices) {
+      if (!nzchar(target) || !length(choices)) return(character(0))
+      if (target %in% choices) return(target)
+      ci <- choices[tolower(choices) == tolower(target)]
+      if (length(ci)) return(ci[1L])
+      px <- choices[startsWith(tolower(choices), tolower(target))]
+      if (length(px)) return(px[1L])
+      character(0)
+    }
+    m1 <- match_group(grp1, uniq_vals)
+    m0 <- match_group(grp0, setdiff(uniq_vals, m1))
+    ordered <- c(m1, m0)
+    if (length(ordered)) return(c(ordered, setdiff(uniq_vals, ordered)))
+  }
+
+  uniq_vals
+}
+
 .ai_report_get_contrast_groups <- function(pgx, contrast) {
   if (is.null(contrast) || is.null(pgx$contrasts) ||
       !contrast %in% colnames(pgx$contrasts)) {
     return("-")
   }
-  values <- pgx$contrasts[, contrast]
-  values <- values[!is.na(values) & nzchar(values)]
+  values <- as.character(pgx$contrasts[, contrast])
+  values <- values[!is.na(values) & nzchar(trimws(values))]
+  if (!length(values)) return("-")
   tab <- table(values)
-  if (!length(tab)) return("-")
-  paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
+  ord <- .ai_report_ordered_contrast_groups(pgx, contrast)
+  ord <- ord[ord %in% names(tab)]
+  paste0(ord, " (n=", as.integer(tab[ord]), ")", collapse = " vs ")
 }
 
 .ai_report_get_contrast_context <- function(pgx, contrast, max_levels = 8L) {
@@ -181,9 +245,10 @@
     return("-")
   }
 
-  labels <- pgx$contrasts[, contrast]
-  keep <- !is.na(labels) & nzchar(labels)
+  labels <- as.character(pgx$contrasts[, contrast])
+  keep <- !is.na(labels) & nzchar(trimws(labels))
   labels <- labels[keep]
+  if (!length(labels)) return("-")
   samples_all <- pgx$samples %||% data.frame()
   samples <- samples_all[keep, , drop = FALSE]
 
@@ -198,7 +263,9 @@
   if (!length(variables)) return("-")
 
   groups <- split(seq_along(labels), labels)
-  parts <- vapply(names(groups), function(group) {
+  ord <- .ai_report_ordered_contrast_groups(pgx, contrast)
+  ord <- ord[ord %in% names(groups)]
+  parts <- vapply(ord, function(group) {
     idx <- groups[[group]]
     values <- vapply(variables, function(variable) {
       x <- as.character(samples[[variable]][idx])

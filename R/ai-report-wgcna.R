@@ -193,24 +193,29 @@ extract_module_data <- function(wgcna, module, pgx,
   top_neg_trait <- NA_character_
   top_neg_r <- NA_real_
   if (!is.null(M) && module %in% rownames(M)) {
-    cors <- M[module, ]
+    cors <- M[module, , drop = TRUE]
+    if (is.null(names(cors)) && !is.null(colnames(M))) {
+      names(cors) <- colnames(M)
+    }
     top_idx <- which.max(abs(cors))
-    if (length(top_idx) > 0) {
+    if (length(top_idx) > 0 && !is.null(names(cors))) {
       top_trait <- names(cors)[top_idx]
-      top_r <- cors[top_idx]
+      top_r <- unname(cors[top_idx])
     }
     ## Dual-trait split: best positive + best negative trait, each gated by
     ## |r| >= 0.5 so direction cannot be inferred from a single absolute-value
     ## pick (the silent contradiction we hit in v01).
     pos_idx <- which.max(cors)
-    if (length(pos_idx) > 0 && !is.na(cors[pos_idx]) && cors[pos_idx] >= 0.5) {
+    if (length(pos_idx) > 0 && !is.na(cors[pos_idx]) && cors[pos_idx] >= 0.5 &&
+        !is.null(names(cors))) {
       top_pos_trait <- names(cors)[pos_idx]
-      top_pos_r     <- cors[pos_idx]
+      top_pos_r     <- unname(cors[pos_idx])
     }
     neg_idx <- which.min(cors)
-    if (length(neg_idx) > 0 && !is.na(cors[neg_idx]) && cors[neg_idx] <= -0.5) {
+    if (length(neg_idx) > 0 && !is.na(cors[neg_idx]) && cors[neg_idx] <= -0.5 &&
+        !is.null(names(cors))) {
       top_neg_trait <- names(cors)[neg_idx]
-      top_neg_r     <- cors[neg_idx]
+      top_neg_r     <- unname(cors[neg_idx])
     }
   }
 

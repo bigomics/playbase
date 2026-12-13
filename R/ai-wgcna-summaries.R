@@ -266,13 +266,19 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
       existing = pgx$ai$wgcna$extras
     )
 
-    ## add short module descriptions (note: perhaps we should add in summary)
-    descr <- wgcna.create_module_titles(
-      pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras")
-    for(m in names(descr)) {
-      pgx$ai$wgcna$extras[[m]]$title <- descr[[m]]
+    need_title <- .wgcna_modules_needing_titles(pgx$ai$wgcna$extras, force = ai$force)
+    if (length(need_title) > 0) {
+      descr <- wgcna.create_module_titles(
+        pgx$wgcna, llm_model,
+        extras = pgx$ai$wgcna$extras[need_title],
+        from = "extras", ai = ai
+      )
+      for (m in names(descr)) {
+        if (!is.null(pgx$ai$wgcna$extras[[m]])) {
+          pgx$ai$wgcna$extras[[m]]$title <- descr[[m]]
+        }
+      }
     }
-
   }
 
   if (!is.null(pgx$wgcna_mox)) {
@@ -282,16 +288,62 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
       existing = pgx$ai$wgcna_mox$extras
     )
 
-    ## add short module descriptions (note: perhaps we should add in summary)
-    descr <- wgcna.create_module_titles(
-      pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras")
-    for(m in names(descr)) {
-      pgx$ai$wgcna_mox$extras[[m]]$title <- descr[[m]]
+    need_title <- .wgcna_modules_needing_titles(pgx$ai$wgcna_mox$extras, force = ai$force)
+    if (length(need_title) > 0) {
+      descr <- wgcna.create_module_titles(
+        pgx$wgcna_mox, llm_model,
+        extras = pgx$ai$wgcna_mox$extras[need_title],
+        from = "extras", ai = ai
+      )
+      for (m in names(descr)) {
+        if (!is.null(pgx$ai$wgcna_mox$extras[[m]])) {
+          pgx$ai$wgcna_mox$extras[[m]]$title <- descr[[m]]
+        }
+      }
     }
-
   }
 
   pgx
+}
+
+.wgcna_has_text <- function(x) {
+  !is.null(x) && length(x) > 0L && !is.na(x[[1L]]) && nzchar(trimws(as.character(x[[1L]])))
+}
+
+.wgcna_modules_needing_titles <- function(extras, force = FALSE) {
+  if (is.null(extras) || length(extras) == 0) return(character(0))
+  keep <- vapply(names(extras), function(m) {
+    entry <- extras[[m]]
+    if (!is.list(entry) || !.wgcna_has_text(entry$summary)) {
+      return(FALSE)
+    }
+    if (isTRUE(force)) return(TRUE)
+    !.wgcna_has_text(entry$title)
+  }, logical(1))
+  names(extras)[keep]
+}
+
+.wgcna_ask_title <- function(prompt, model, ai) {
+  if (!requireNamespace("omicsai", quietly = TRUE)) {
+    stop("omicsai package required for WGCNA module titles", call. = FALSE)
+  }
+  cfg_args <- list(
+    model           = model,
+    credentials     = ai$credentials,
+    timeout_seconds = ai$timeout_seconds,
+    retries         = ai$retries
+  )
+  if (!is.null(ai$reasoning_effort) && nzchar(ai$reasoning_effort) &&
+      .ai_report_accepts_reasoning(model)) {
+    cfg_args$reasoning_effort <- ai$reasoning_effort
+  }
+  cfg <- do.call(omicsai::omicsai_config, cfg_args)
+  res <- omicsai::omicsai_gen_text(prompt, config = cfg)
+  raw_txt <- as.character(res$text)
+  if (!length(raw_txt)) return(NULL)
+  txt <- trimws(raw_txt[[1L]])
+  if (is.na(txt) || !nzchar(txt)) return(NULL)
+  txt
 }
 
 #' Create 3-6 word AI-generated descriptions of WGCNA modules using
@@ -300,39 +352,68 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 #' title).
 #'
 #' @param wgcna WGCNA result object (used for the GSEA fallback only).
-#' @param model LLM model id passed to \code{ai.ask()}.
+#' @param model LLM model id passed to \code{omicsai::omicsai_config()}.
 #' @param extras Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 #'   or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.
 #' @param from Either \code{"extras"} (use \code{extras}) or anything else to
 #'   fall back to \code{wgcna$gsea}.
-wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras") {
-  desc <- c()
-  has.extras <- !is.null(extras)
+#' @param ai Optional resolved or partial AI options list (used for
+#'   \code{credentials}, \code{timeout_seconds}, \code{retries},
+#'   \code{reasoning_effort}, and \code{on_error}).
+wgcna.create_module_titles <- function(wgcna, model, extras = NULL, from = "extras",
+                                       ai = NULL) {
+  ai <- .ai_resolve_defaults(ai)
+  if (is.null(model) || !nzchar(model)) model <- ai$llm_model
+  desc <- character(0)
+  has.extras <- !is.null(extras) && length(extras) > 0
+
+  run_title <- function(m, q) {
+    tryCatch(
+      .wgcna_ask_title(q, model = model, ai = ai),
+      error = function(e) {
+        msg <- paste0("[wgcna.create_module_titles] module '", m,
+                      "' failed: ", conditionMessage(e))
+        if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
+        if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE)
+        else info(msg)
+        NULL
+      }
+    )
+  }
 
   cc <- "Create a title describing the overall biological function in 3-6 words. Just in plain text, no markup. Just title. Input:"
-  if(from == "extras" && has.extras) {
+  if (identical(from, "extras") && has.extras) {
     message("creating titles using summaries in extras")
-    for(m in names(extras)) {
-      summ <- extras[[m]]$summary
-      q <- paste(cc, summ)
-      desc[m] <- ai.ask(q, model=model)
+    for (m in names(extras)) {
+      entry <- extras[[m]]
+      if (!is.list(entry) || !.wgcna_has_text(entry$summary)) {
+        next
+      }
+      q <- paste(cc, entry$summary)
+      title <- run_title(m, q)
+      if (!is.null(title)) desc[m] <- title
     }
-  } else if(!is.null(wgcna$gsea))  {
+  } else if (!is.null(wgcna$gsea)) {
     message("creating titles using gsea results")
-    modules <- names(wgcna$me.genes)
-    for(m in modules) {
+    modules <- names(wgcna$me.genes) %||% names(wgcna$gsea)
+    for (m in modules) {
       gsea <- wgcna$gsea[[m]]
-      topsets <- head(rownames(gsea),100)
-      topsets <- gsub(".*[:]|\\(.*","",topsets)
-      topsets <- paste0(trimws(topsets), collapse="; ")
+      if (is.null(gsea) || !is.data.frame(gsea) || nrow(gsea) == 0) next
+      topsets <- head(rownames(gsea), 100)
+      if (is.null(topsets) || !length(topsets)) next
+      topsets <- gsub(".*[:]|\\(.*", "", topsets)
+      topsets <- paste0(trimws(topsets), collapse = "; ")
+      if (!nzchar(topsets)) next
       q <- paste(cc, topsets)
-      desc[m] <- ai.ask(q, model=model)
+      title <- run_title(m, q)
+      if (!is.null(title)) desc[m] <- title
     }
   } else {
     message("[wgcna.create_module_titles] ERROR. No module summaries found.")
     return(NULL)
   }
-  
-  return(desc)
+
+  if (!length(desc)) return(NULL)
+  desc
 }
 
