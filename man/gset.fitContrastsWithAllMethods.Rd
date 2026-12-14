@@ -49,7 +49,8 @@ better one), and a measured set with no hits gets p = 1 instead of NA.}
 \code{fisher.pad} is TRUE. \code{NULL} (default) uses 20% of the measured
 features, capped at 100: a full 100 from 500 features up, as before, and a
 shorter top-hit list on smaller panels, where 100 per direction is most
-of the panel. A panel below 20 features pads to the whole panel.}
+of the panel. A panel below 20 features pads to the whole panel, and a
+contrast that measures fewer features pads to what it measured.}
 }
 \value{
 A list containing the results of the gene set enrichment analyses for each method.

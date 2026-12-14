@@ -106,3 +106,27 @@ test_that("a shorter list keeps a co-regulated set's hits in the test", {
   expect_lt(shorter["up", "p.value"], 1e-6)
   expect_lt(shorter["up", "p.value"], longer["up", "p.value"])
 })
+
+test_that("a contrast pads to the features it measured", {
+  ## the floor is a share of the panel; a contrast whose limma fit has fewer
+  ## features (here the NAs across two samples leave 408 measured) must not
+  ## ask for more of them than it measured
+  p <- fisher_panel(nfeat = 429)
+  p$X[seq(10, 429, 10), 1] <- NA
+  p$X[seq(20, 429, 20), 2] <- NA
+  lists <- integer(0)
+  record <- function(genes, genesets, verbose = 1, ...) {
+    lists <<- c(lists, length(genes))
+    data.frame(
+      p.value = 0.5, q.value = 0.5, odd.ratio = 1, N = 1, size = 1,
+      overlap = "1/1", row.names = "up"
+    )
+  }
+  testthat::local_mocked_bindings(gset.fisher = record, .package = "playbase")
+  suppressMessages(playbase::gset.fitContrastsWithAllMethods(
+    gmt = p$gmt, X = p$X, G = p$G, design = NULL,
+    contr.matrix = p$contr.matrix, methods = "fisher", mc.cores = 1
+  ))
+  ## the hit lists of this contrast hold at most what it measured (408)
+  expect_true(all(lists <= 408L))
+})

@@ -26,7 +26,8 @@
 #'   \code{fisher.pad} is TRUE. \code{NULL} (default) uses 20% of the measured
 #'   features, capped at 100: a full 100 from 500 features up, as before, and a
 #'   shorter top-hit list on smaller panels, where 100 per direction is most
-#'   of the panel. A panel below 20 features pads to the whole panel.
+#'   of the panel. A panel below 20 features pads to the whole panel, and a
+#'   contrast that measures fewer features pads to what it measured.
 #'
 #' @return A list containing the results of the gene set enrichment analyses for each method.
 #'
@@ -264,14 +265,17 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       genes.up <- rownames(limma0)[which.up]
       genes.dn <- rownames(limma0)[which.dn]
 
-      ## Always take at least the strongest fisher.npad.. (HACK??!!!)
-      if (fisher.pad && length(genes.dn) < fisher.npad) {
+      ## Always take at least the strongest npad.. (HACK??!!!). limma0 can
+      ## hold fewer features than the panel when the model is reduced, so the
+      ## floor is capped by what this contrast measured.
+      npad <- min(fisher.npad, nrow(limma0))
+      if (fisher.pad && length(genes.dn) < npad) {
         genes.dn0 <- rownames(limma0)[order(limma0[, "logFC"])]
-        genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), fisher.npad)
+        genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), npad)
       }
-      if (fisher.pad && length(genes.up) < fisher.npad) {
+      if (fisher.pad && length(genes.up) < npad) {
         genes.up0 <- rownames(limma0)[order(-limma0[, "logFC"])]
-        genes.up <- utils::head(unique(c(genes.up, genes.up0)), fisher.npad)
+        genes.up <- utils::head(unique(c(genes.up, genes.up0)), npad)
       }
 
       tt <- system.time({
