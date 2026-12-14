@@ -257,7 +257,6 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
   if (is.null(ai)) return(pgx)
   ai <- .ai_resolve_defaults(ai)
   if (is.null(pgx$ai)) pgx$ai <- list()
-  llm_model <- ai$llm_model
 
   if (!is.null(pgx$wgcna)) {
     info("[pgx.update_wgcna_summaries] summarising standard WGCNA modules...")
@@ -265,14 +264,7 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
       pgx, pgx$wgcna, ai,
       existing = pgx$ai$wgcna$extras
     )
-
-    ## add short module descriptions (note: perhaps we should add in summary)
-    descr <- wgcna.create_module_titles(
-      pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras")
-    for(m in names(descr)) {
-      pgx$ai$wgcna$extras[[m]]$title <- descr[[m]]
-    }
-
+    pgx$ai$wgcna$extras <- .wgcna_add_titles(pgx$ai$wgcna$extras, pgx$wgcna, ai)
   }
 
   if (!is.null(pgx$wgcna_mox)) {
@@ -281,17 +273,57 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
       pgx, pgx$wgcna_mox, ai,
       existing = pgx$ai$wgcna_mox$extras
     )
-
-    ## add short module descriptions (note: perhaps we should add in summary)
-    descr <- wgcna.create_module_titles(
-      pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras")
-    for(m in names(descr)) {
-      pgx$ai$wgcna_mox$extras[[m]]$title <- descr[[m]]
-    }
-
+    pgx$ai$wgcna_mox$extras <- .wgcna_add_titles(pgx$ai$wgcna_mox$extras, pgx$wgcna_mox, ai)
   }
 
   pgx
+}
+
+# Ask the LLM for one short title; returns a cleaned single-line string.
+.wgcna_ask_title <- function(question, ai) {
+  res <- .ai_report_run_prompt(
+    list(system = "You write short, plain-text titles for gene co-expression modules.",
+         board = question),
+    ai
+  )
+  title <- trimws(paste(as.character(res$report), collapse = "\n"))
+  lines <- trimws(strsplit(title, "\n", fixed = TRUE)[[1]])
+  lines <- lines[nzchar(lines)]
+  if (length(lines) == 0) return("")
+  title <- lines[1]
+  title <- trimws(sub("^[#*[:space:]]+", "", title))
+  title <- trimws(gsub("[*]+$", "", title))
+  title <- gsub("^[\"'`]+|[\"'`]+$", "", title)
+  trimws(title)
+}
+
+# Add `$title` to the extras entries that do not have one yet (all when
+# ai$force). Never throws (unless ai$on_error == "abort"); never creates new
+# entries for modules without a summary.
+.wgcna_add_titles <- function(extras, wgcna, ai) {
+  if (length(extras) == 0) return(extras)
+  tryCatch({
+    has_title <- vapply(extras, function(x) {
+      is.list(x) && is.character(x$title) && length(x$title) == 1 &&
+        !is.na(x$title) && nzchar(x$title)
+    }, logical(1))
+    todo <- if (isTRUE(ai$force)) names(extras) else names(extras)[!has_title]
+    if (length(todo) == 0) return(extras)
+    descr <- wgcna.create_module_titles(
+      wgcna, ai$llm_model, extras = extras[todo], from = "extras", ai = ai
+    )
+    for (m in intersect(names(descr), names(extras))) {
+      d <- descr[[m]]
+      if (!is.na(d) && nzchar(d)) extras[[m]]$title <- d
+    }
+    extras
+  }, error = function(e) {
+    msg <- paste0("[pgx.update_wgcna_summaries] titles failed: ", conditionMessage(e))
+    if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
+    if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE)
+    else info(msg)
+    extras
+  })
 }
 
 #' Create 3-6 word AI-generated descriptions of WGCNA modules using
@@ -300,39 +332,58 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 #' title).
 #'
 #' @param wgcna WGCNA result object (used for the GSEA fallback only).
-#' @param model LLM model id passed to \code{ai.ask()}.
+#' @param model LLM model id; used to build default options when \code{ai}
+#'   is \code{NULL}.
 #' @param extras Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 #'   or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.
 #' @param from Either \code{"extras"} (use \code{extras}) or anything else to
 #'   fall back to \code{wgcna$gsea}.
-wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras") {
-  desc <- c()
+#' @param ai Optional report-generation options list (as for
+#'   \code{pgx.update_wgcna_summaries}). When \code{NULL}, defaults are
+#'   resolved with \code{llm_model = model}.
+#' @return Named character vector of titles (modules whose LLM call failed are
+#'   left out), or \code{NULL} when neither summaries nor GSEA are available.
+wgcna.create_module_titles <- function(wgcna, model, extras = NULL,
+                                       from = "extras", ai = NULL) {
+  if (is.null(ai)) {
+    ai <- .ai_resolve_defaults(if (is.null(model)) list() else list(llm_model = model))
+  }
+  desc <- character(0)
   has.extras <- !is.null(extras)
 
   cc <- "Create a title describing the overall biological function in 3-6 words. Just in plain text, no markup. Just title. Input:"
-  if(from == "extras" && has.extras) {
+  ask_one <- function(m, input) {
+    tryCatch({
+      title <- .wgcna_ask_title(paste(cc, input), ai)
+      if (length(title) == 1 && !is.na(title) && nzchar(title)) desc[m] <<- title
+    }, error = function(e) {
+      message("[wgcna.create_module_titles] module '", m, "' failed: ",
+              conditionMessage(e))
+    })
+  }
+
+  if (from == "extras" && has.extras) {
     message("creating titles using summaries in extras")
-    for(m in names(extras)) {
+    for (m in names(extras)) {
       summ <- extras[[m]]$summary
-      q <- paste(cc, summ)
-      desc[m] <- ai.ask(q, model=model)
+      if (is.null(summ) || !is.character(summ) || length(summ) == 0 ||
+          all(is.na(summ)) || !any(nzchar(summ))) next
+      ask_one(m, paste(summ, collapse = " "))
     }
-  } else if(!is.null(wgcna$gsea))  {
+  } else if (!is.null(wgcna$gsea)) {
     message("creating titles using gsea results")
     modules <- names(wgcna$me.genes)
-    for(m in modules) {
+    for (m in modules) {
       gsea <- wgcna$gsea[[m]]
-      topsets <- head(rownames(gsea),100)
-      topsets <- gsub(".*[:]|\\(.*","",topsets)
-      topsets <- paste0(trimws(topsets), collapse="; ")
-      q <- paste(cc, topsets)
-      desc[m] <- ai.ask(q, model=model)
+      topsets <- head(rownames(gsea), 100)
+      topsets <- gsub(".*[:]|\\(.*", "", topsets)
+      topsets <- paste0(trimws(topsets), collapse = "; ")
+      ask_one(m, topsets)
     }
   } else {
     message("[wgcna.create_module_titles] ERROR. No module summaries found.")
     return(NULL)
   }
-  
-  return(desc)
-}
 
+  desc
+}

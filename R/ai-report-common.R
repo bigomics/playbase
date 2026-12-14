@@ -163,6 +163,20 @@
   colnames(cm %||% matrix(nrow = 0L, ncol = 0L))
 }
 
+# Reorder group labels so the FIRST (numerator) side of the contrast name comes
+# first. Parsing mirrors fixContrastMatrix(). Falls back to the input order.
+.ai_report_order_groups <- function(contrast, groups) {
+  if (length(groups) == 0L || length(contrast) != 1L || is.na(contrast) ||
+      !grepl("_vs_", contrast, fixed = TRUE)) {
+    return(groups)
+  }
+  ct1 <- gsub(".*:|_vs_.*", "", contrast)
+  first <- tolower(c(ct1, strsplit(ct1, "[.]")[[1]]))
+  is_first <- tolower(groups) %in% first
+  if (!any(is_first)) return(groups)
+  c(groups[is_first], groups[!is_first])
+}
+
 .ai_report_get_contrast_groups <- function(pgx, contrast) {
   if (is.null(contrast) || is.null(pgx$contrasts) ||
       !contrast %in% colnames(pgx$contrasts)) {
@@ -172,6 +186,7 @@
   values <- values[!is.na(values) & nzchar(values)]
   tab <- table(values)
   if (!length(tab)) return("-")
+  tab <- tab[.ai_report_order_groups(contrast, names(tab))]
   paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
 }
 
@@ -198,6 +213,7 @@
   if (!length(variables)) return("-")
 
   groups <- split(seq_along(labels), labels)
+  groups <- groups[.ai_report_order_groups(contrast, names(groups))]
   parts <- vapply(names(groups), function(group) {
     idx <- groups[[group]]
     values <- vapply(variables, function(variable) {

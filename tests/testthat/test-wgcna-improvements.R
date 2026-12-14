@@ -136,7 +136,9 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = paste("title for:", bp$board), prompt = "", usage = NULL)
+    }
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
@@ -144,4 +146,106 @@ test_that("wgcna.create_module_titles picks up the extras passed in, not a hardc
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles skips only the module whose LLM call fails", {
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) {
+      if (grepl("red summary", bp$board)) stop("boom")
+      list(report = "## \"A Nice Title\"", prompt = "", usage = NULL)
+    }
+  )
+  extras <- list(
+    MEblue = list(summary = "blue summary"),
+    MEred = list(summary = "red summary"),
+    MEgreen = list(summary = "green summary")
+  )
+  expect_message(
+    desc <- wgcna.create_module_titles(list(), model = "x", extras = extras),
+    "module 'MEred' failed: boom"
+  )
+  expect_equal(names(desc), c("MEblue", "MEgreen"))
+  expect_equal(desc[["MEblue"]], "A Nice Title")
+})
+
+test_that("wgcna.create_module_titles skips entries without a usable summary", {
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = "T", prompt = "", usage = NULL)
+    }
+  )
+  extras <- list(
+    MEblue = list(summary = "ok"),
+    MEnull = list(summary = NULL),
+    MEempty = list(summary = ""),
+    MEnum = list(summary = 3),
+    MEnone = list(title = "x")
+  )
+  desc <- suppressMessages(
+    wgcna.create_module_titles(list(), model = "x", extras = extras)
+  )
+  expect_equal(names(desc), "MEblue")
+})
+
+.test_title_pgx <- function() {
+  list(datatype = "RNA-seq", organism = "Human",
+       wgcna = list(me.genes = list(MEblue = c("A", "B"))))
+}
+
+test_that("pgx.update_wgcna_summaries stores titles end-to-end", {
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, annot = NULL) {
+      list(MEblue = list(summary = "s"))
+    },
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = "Blue Title", prompt = "", usage = NULL)
+    }
+  )
+  res <- suppressMessages(
+    pgx.update_wgcna_summaries(.test_title_pgx(), ai = list(llm_model = "x"))
+  )
+  expect_equal(res$ai$wgcna$extras$MEblue$title, "Blue Title")
+  expect_equal(res$ai$wgcna$extras$MEblue$summary, "s")
+})
+
+test_that("pgx.update_wgcna_summaries does not throw when the title LLM call fails", {
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, annot = NULL) {
+      list(MEblue = list(summary = "s"))
+    },
+    .ai_report_run_prompt = function(bp, ai) stop("llm down")
+  )
+  res <- suppressMessages(
+    pgx.update_wgcna_summaries(.test_title_pgx(), ai = list(llm_model = "x"))
+  )
+  expect_equal(res$ai$wgcna$extras$MEblue$summary, "s")
+  expect_null(res$ai$wgcna$extras$MEblue$title)
+  expect_equal(names(res$ai$wgcna$extras), "MEblue")
+})
+
+test_that("pgx.update_wgcna_summaries preserves existing titles unless forced", {
+  n_calls <- 0
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, annot = NULL) {
+      existing
+    },
+    .ai_report_run_prompt = function(bp, ai) {
+      n_calls <<- n_calls + 1
+      list(report = "New Title", prompt = "", usage = NULL)
+    }
+  )
+  pgx <- .test_title_pgx()
+  pgx$ai <- list(wgcna = list(extras = list(
+    MEblue = list(summary = "s", title = "My Title")
+  )))
+
+  res <- suppressMessages(pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x")))
+  expect_equal(n_calls, 0)
+  expect_equal(res$ai$wgcna$extras$MEblue$title, "My Title")
+
+  res <- suppressMessages(
+    pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x", force = TRUE))
+  )
+  expect_equal(n_calls, 1)
+  expect_equal(res$ai$wgcna$extras$MEblue$title, "New Title")
 })
