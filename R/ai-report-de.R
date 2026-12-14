@@ -53,13 +53,51 @@
     annotation = info$title,
     logFC = omicsai::omicsai_format_num(mx$meta.fx[ord], 3L),
     q = omicsai::omicsai_format_pvalue(mx$meta.q[ord]),
-    avg_first = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
-    avg_second = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    ## avg.1 is the side of the contrast assigned +1 (logFC > 0 = elevated
+    ## there); avg.0 is the side assigned -1 (the reference). Name the columns
+    ## after those sides, not after position: the "first" named group in the
+    ## contrast title is whichever level `table()` sorts first, so labelling
+    ## avg.1 as "second" states the direction backwards whenever that group
+    ## sorts after the reference.
+    avg_up = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    avg_down = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
     significant_methods = paste0(support, "/", ncol(qmat)),
     sign_agreement = paste0(round(100 * sign_consistent), "%"),
     stringsAsFactors = FALSE,
     check.names = FALSE
   )
+}
+
+# Describe the two sides of a contrast in the direction it was fitted, so the
+# report can state which group a positive logFC belongs to. `meta.fx` > 0 means
+# the feature is elevated on the +1 side of contr.matrix (samples summarised in
+# mx$avg.1) relative to the -1 side (mx$avg.0). The plain "a vs b" group listing
+# is alphabetical via table(), which can put the reference first and so reads as
+# the opposite direction; this states the fitted direction explicitly.
+.de_contrast_direction <- function(pgx, contrast) {
+  fallback <- .ai_report_get(pgx, "contrast_groups", contrast = contrast)
+  cm <- pgx$model.parameters$contr.matrix
+  if (is.null(cm) || is.null(contrast) || !contrast %in% colnames(cm)) {
+    return(fallback)
+  }
+  cm <- cm[, contrast]
+  if (!all(cm %in% c(-1, 0, 1)) || !any(cm > 0) || !any(cm < 0)) return(fallback)
+  ## single-column frames come back as bare vectors, so index by position
+  labels <- pgx$contrasts[[contrast]]
+  if (length(labels) != length(cm)) return(fallback)
+  keep <- !is.na(labels) & nzchar(labels)
+  labels <- as.character(labels[keep])
+  side <- as.numeric(cm[keep])
+  top <- function(vals) {
+    tab <- sort(table(vals), decreasing = TRUE)
+    if (!length(tab)) return(NA_character_)
+    names(tab)[1]
+  }
+  up <- top(labels[side > 0])
+  down <- top(labels[side < 0])
+  if (is.na(up) || is.na(down) || identical(up, down)) return(fallback)
+  paste0("up = ", up, " (positive logFC, avg_up) ; down = ", down,
+         " (negative logFC, avg_down). ", fallback)
 }
 
 .de_contrast_summary <- function(pgx, slice) {
@@ -69,8 +107,7 @@
     significant <- good & mx$meta.q < 0.05
     data.frame(
       contrast = contrast,
-      modeled_groups = .ai_report_get(pgx, "contrast_groups",
-                                      contrast = contrast),
+      modeled_groups = .de_contrast_direction(pgx, contrast),
       tested = sum(good),
       significant = sum(significant),
       up = sum(significant & mx$meta.fx > 0),
@@ -129,8 +166,7 @@
     }
     paste0(
       "## ", contrast, "\n\n",
-      "Modeled groups: ", .ai_report_get(pgx, "contrast_groups",
-                                         contrast = contrast), "\n\n",
+      "Modeled groups: ", .de_contrast_direction(pgx, contrast), "\n\n",
       "### Reliable upregulated markers\n\n",
       up_table, "\n\n",
       "### Reliable downregulated markers\n\n",

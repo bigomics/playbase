@@ -135,8 +135,10 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 })
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
+  ## mock the omicsai backend the titles really call: the old test mocked a
+  ## local ai.ask() stub, which hid the bug that no such function exists
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    .wgcna_title_ask = function(q, model) paste("title for:", q)
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
@@ -144,4 +146,103 @@ test_that("wgcna.create_module_titles picks up the extras passed in, not a hardc
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles skips a module whose title request fails", {
+  ## regression for pgx.update_wgcna_summaries throwing: titles are decorative,
+  ## so a failing LLM request must drop the title, never the whole call or a NA
+  testthat::local_mocked_bindings(
+    .wgcna_title_ask = function(q, model) {
+      if (grepl("yellow", q)) return("")
+      paste("title for:", q)
+    }
+  )
+
+  extras <- list(MEblue = list(summary = "blue summary"),
+                 MEyellow = list(summary = "yellow summary"))
+  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras,
+                                     from = "extras")
+
+  ## a failed title is "" (dropped by .wgcna_attach_titles), never NA
+  expect_equal(names(desc), c("MEblue", "MEyellow"))
+  expect_true(nzchar(desc[["MEblue"]]))
+  expect_equal(desc[["MEyellow"]], "")
+  expect_false(anyNA(desc))
+})
+
+test_that("pgx.update_wgcna_summaries no longer errors at the title step", {
+  ## Regression for "could not find function ai.ask": the title loop called a
+  ## helper that does not exist in playbase, which aborted every run.
+  MEs <- matrix(rnorm(4 * 6), nrow = 6)
+  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
+  rownames(MEs) <- paste0("s", 1:6)
+  colors <- c(rep("grey", 6), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
+  wgcna <- list(
+    net = list(MEs = MEs, colors = colors, labels = paste0("ME", colors)),
+    me.genes = list(MEgrey = paste0("g", 1:6), MEblue = paste0("g", 7:9),
+                    MEyellow = paste0("g", 10:11), MEturquoise = "g12"),
+    stats = list(membership = matrix(0, nrow = 12, ncol = 4,
+                  dimnames = list(paste0("g", 1:12), colnames(MEs))))
+  )
+  pgx <- list(wgcna = wgcna,
+              genes = data.frame(gene = paste0("g", 1:12),
+                                 symbol = paste0("g", 1:12)),
+              datatype = "transcriptomics", organism = "human")
+
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = "a module summary", prompt = "p", usage = NULL)
+    },
+    .wgcna_title_ask = function(q, model) "a short title"
+  )
+
+  out <- pgx.update_wgcna_summaries(pgx, list(llm_model = "x"))
+
+  expect_equal(names(out$ai$wgcna$extras), names(wgcna$me.genes))
+  titles <- vapply(out$ai$wgcna$extras,
+                   function(e) e$title %||% NA_character_, character(1))
+  expect_equal(unname(titles), rep("a short title", 4))
+})
+
+test_that("pgx.update_wgcna_summaries leaves a module titleless when its title request fails", {
+  ## titles are decorative: a provider outage must drop the title, not the
+  ## summaries and never store an NA title on the extras entry
+  MEs <- matrix(rnorm(4 * 6), nrow = 6)
+  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
+  rownames(MEs) <- paste0("s", 1:6)
+  colors <- c(rep("grey", 6), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
+  wgcna <- list(
+    net = list(MEs = MEs, colors = colors, labels = paste0("ME", colors)),
+    me.genes = list(MEgrey = paste0("g", 1:6), MEblue = paste0("g", 7:9),
+                    MEyellow = paste0("g", 10:11), MEturquoise = "g12"),
+    stats = list(membership = matrix(0, nrow = 12, ncol = 4,
+                  dimnames = list(paste0("g", 1:12), colnames(MEs))))
+  )
+  pgx <- list(wgcna = wgcna,
+              genes = data.frame(gene = paste0("g", 1:12),
+                                 symbol = paste0("g", 1:12)),
+              datatype = "transcriptomics", organism = "human")
+
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = "a module summary", prompt = "p", usage = NULL)
+    },
+    .wgcna_title_ask = function(q, model) ""
+  )
+
+  out <- suppressWarnings(
+    pgx.update_wgcna_summaries(pgx, list(llm_model = "x"))
+  )
+
+  expect_equal(names(out$ai$wgcna$extras), names(wgcna$me.genes))
+  expect_equal(out$ai$wgcna$extras$MEblue$summary, "a module summary")
+  expect_null(out$ai$wgcna$extras$MEblue$title)
+})
+
+test_that(".wgcna_title_ask returns an empty title rather than propagating a backend error", {
+  testthat::local_mocked_bindings(
+    requireNamespace = function(package, ...) FALSE,
+    .package = "base"
+  )
+  expect_equal(.wgcna_title_ask("q", "x"), "")
 })

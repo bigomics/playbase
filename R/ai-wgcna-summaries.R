@@ -269,9 +269,7 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
     ## add short module descriptions (note: perhaps we should add in summary)
     descr <- wgcna.create_module_titles(
       pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras")
-    for(m in names(descr)) {
-      pgx$ai$wgcna$extras[[m]]$title <- descr[[m]]
-    }
+    pgx$ai$wgcna$extras <- .wgcna_attach_titles(pgx$ai$wgcna$extras, descr)
 
   }
 
@@ -285,13 +283,55 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
     ## add short module descriptions (note: perhaps we should add in summary)
     descr <- wgcna.create_module_titles(
       pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras")
-    for(m in names(descr)) {
-      pgx$ai$wgcna_mox$extras[[m]]$title <- descr[[m]]
-    }
+    pgx$ai$wgcna_mox$extras <- .wgcna_attach_titles(
+      pgx$ai$wgcna_mox$extras, descr)
 
   }
 
   pgx
+}
+
+# Copy generated titles onto the stored extras entries. Titles are optional, so
+# a module with no usable title (failed request, empty answer) keeps the entry
+# it already has and simply gets no title field -- never an NA one.
+.wgcna_attach_titles <- function(extras, titles) {
+  if (is.null(extras) || is.null(titles) || !length(titles)) return(extras)
+  for (m in intersect(names(titles), names(extras))) {
+    title <- titles[[m]]
+    if (is.null(title) || length(title) != 1L || is.na(title) ||
+        !nzchar(trimws(title))) {
+      next
+    }
+    extras[[m]]$title <- trimws(title)
+  }
+  extras
+}
+
+# Ask the omicsai text backend for one module title. Titles are decorative, so
+# a failed request must never halt compute (bigomics/playbase#583): the error is
+# logged and an empty string returned. `.wgcna_attach_titles()` skips an empty
+# title, so the module keeps its entry without one instead of storing an NA.
+# This calls omicsai directly: `ai.ask()` does not exist in playbase (it was
+# removed with the old ellmer helpers), and the resulting "could not find
+# function" aborted every pgx.update_wgcna_summaries() run.
+.wgcna_title_ask <- function(q, model) {
+  res <- tryCatch(
+    {
+      if (!requireNamespace("omicsai", quietly = TRUE)) {
+        stop("omicsai package required for module titles", call. = FALSE)
+      }
+      cfg <- omicsai::omicsai_config(model = model)
+      omicsai::omicsai_gen_text(q, config = cfg)$text
+    },
+    error = function(e) {
+      info("[wgcna.create_module_titles] title skipped: ", conditionMessage(e))
+      NULL
+    }
+  )
+  if (is.null(res)) return("")
+  res <- paste(res, collapse = " ")
+  if (is.na(res) || !nzchar(trimws(res))) return("")
+  trimws(res)
 }
 
 #' Create 3-6 word AI-generated descriptions of WGCNA modules using
@@ -300,13 +340,16 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 #' title).
 #'
 #' @param wgcna WGCNA result object (used for the GSEA fallback only).
-#' @param model LLM model id passed to \code{ai.ask()}.
+#' @param model LLM model id passed to the omicsai text backend.
 #' @param extras Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 #'   or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.
 #' @param from Either \code{"extras"} (use \code{extras}) or anything else to
 #'   fall back to \code{wgcna$gsea}.
+#' @return A named character vector of titles (names are module names). A module
+#'   whose title request fails is \code{""}, never \code{NA}, and callers skip
+#'   empty titles, so a provider outage cannot break the summaries.
 wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras") {
-  desc <- c()
+  desc <- character(0)
   has.extras <- !is.null(extras)
 
   cc <- "Create a title describing the overall biological function in 3-6 words. Just in plain text, no markup. Just title. Input:"
@@ -314,19 +357,20 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras")
     message("creating titles using summaries in extras")
     for(m in names(extras)) {
       summ <- extras[[m]]$summary
-      q <- paste(cc, summ)
-      desc[m] <- ai.ask(q, model=model)
+      desc[m] <- .wgcna_title_ask(paste(cc, summ), model)
     }
   } else if(!is.null(wgcna$gsea))  {
     message("creating titles using gsea results")
     modules <- names(wgcna$me.genes)
     for(m in modules) {
       gsea <- wgcna$gsea[[m]]
-      topsets <- head(rownames(gsea),100)
+      ## a module may have no enrichment table; head(NULL) would be NULL and
+      ## the gsub/trimws calls below would then error out of the whole loop
+      if (is.null(gsea) || is.null(rownames(gsea))) next
+      topsets <- utils::head(rownames(gsea),100)
       topsets <- gsub(".*[:]|\\(.*","",topsets)
       topsets <- paste0(trimws(topsets), collapse="; ")
-      q <- paste(cc, topsets)
-      desc[m] <- ai.ask(q, model=model)
+      desc[m] <- .wgcna_title_ask(paste(cc, topsets), model)
     }
   } else {
     message("[wgcna.create_module_titles] ERROR. No module summaries found.")
