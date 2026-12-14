@@ -50,8 +50,22 @@ is in `.agents/skills/bigomics-code-review/SKILL.md`; harnesses that discover
 that directory should run it. The angles are repeated here because not every
 agent reads that directory.
 
-Review `git diff origin/devel...HEAD` (merge or rebase onto `origin/devel`
-first, because CI tests the merge result).
+Also run the project's external reviewer on the same diff and fix what it
+reports: it catches what a self-review misses, and it is the same tool CI runs,
+so fixing what it flags here pre-empts a red `ocr-review`.
+
+```
+ocr review --from origin/<base> --to HEAD --audience agent
+```
+
+Treat its Bugs and Security findings as blockers too, then re-run it on the
+final commit. It reviews source files only, so `man/` and tests stay with the
+self-review above. If `ocr` is not available, say so in the PR description
+rather than skipping it silently.
+
+Review `git diff origin/<base>...HEAD`, where `<base>` is the branch the PR
+targets — `devel` unless the PR says otherwise (merge or rebase onto it first,
+because CI tests the merge result).
 
 - **Correctness**: logic errors, edge cases, bad defaults, races, broken
   control flow, bad paths, or data loss.
