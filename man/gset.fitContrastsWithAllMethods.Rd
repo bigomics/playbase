@@ -15,7 +15,8 @@ gset.fitContrastsWithAllMethods(
   mc.cores = NULL,
   use.replaid = FALSE,
   batch.correct = TRUE,
-  fisher.pad = TRUE
+  fisher.pad = TRUE,
+  fisher.npad = NULL
 )
 }
 \arguments{
@@ -38,11 +39,17 @@ gset.fitContrastsWithAllMethods(
 \item{batch.correct}{Logical indicating whether to correct for batch effects.}
 
 \item{fisher.pad}{Logical. If \code{TRUE} (default), fisher pads the up and
-down hit lists to the top 100 features by logFC and needs 3 hits in both
-lists. Set \code{FALSE} for small panels (metabolomics, lipidomics), where
-100 per direction is most of the panel: no padding, each direction is
-tested on its own (Bonferroni x2 for keeping the better one), and a
-measured set with no hits gets p = 1 instead of NA.}
+down hit lists to the top \code{fisher.npad} features by logFC and needs 3
+hits in both lists. Set \code{FALSE} for small panels (metabolomics,
+lipidomics), where 100 per direction is most of the panel: no padding,
+each direction is tested on its own (Bonferroni x2 for keeping the
+better one), and a measured set with no hits gets p = 1 instead of NA.}
+
+\item{fisher.npad}{Features to pad each hit list to when
+\code{fisher.pad} is TRUE. \code{NULL} (default) uses 20% of the measured
+features, capped at 100: a full 100 from 500 features up, as before, and a
+shorter top-hit list on smaller panels, where 100 per direction is most
+of the panel. A panel below 20 features pads to the whole panel.}
 }
 \value{
 A list containing the results of the gene set enrichment analyses for each method.
