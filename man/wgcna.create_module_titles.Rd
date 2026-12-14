@@ -7,22 +7,35 @@ available summary or from GSEA analysis. Note: this is not a module
 summary, just a short description of the module (e.g. to use as
 title).}
 \usage{
-wgcna.create_module_titles(wgcna, model, extras = NULL, from = "extras")
+wgcna.create_module_titles(
+  wgcna,
+  model,
+  extras = NULL,
+  from = "extras",
+  ai = NULL
+)
 }
 \arguments{
 \item{wgcna}{WGCNA result object (used for the GSEA fallback only).}
 
-\item{model}{LLM model id passed to \code{ai.ask()}.}
+\item{model}{LLM model id used for the title requests.}
 
 \item{extras}{Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.}
 
 \item{from}{Either \code{"extras"} (use \code{extras}) or anything else to
 fall back to \code{wgcna$gsea}.}
+
+\item{ai}{Resolved AI options list (credentials, timeout, retries), passed
+through to \code{.wgcna_ask_title()}; \code{NULL} uses defaults.}
+}
+\value{
+A named character vector of module titles, or \code{NULL} if no
+  title could be produced for any module.
 }
 \description{
-Create 3-6 word AI-generated descriptions of WGCNA modules using
-available summary or from GSEA analysis. Note: this is not a module
-summary, just a short description of the module (e.g. to use as
-title).
+Each module's title is requested in its own \code{tryCatch()}: a failing LLM
+call is reported with \code{message()} and that module is skipped, so one
+bad request can never abort the whole summaries run. Modules whose extras
+entry has no usable \code{$summary} are skipped as well.
 }

@@ -136,7 +136,10 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    .wgcna_ask_title = function(question, model, ai = NULL) {
+      paste("title for:", question)
+    },
+    .package = "playbase"
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
@@ -144,4 +147,50 @@ test_that("wgcna.create_module_titles picks up the extras passed in, not a hardc
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles no longer calls the deleted ai.ask helper", {
+  ## regression: pgx.update_wgcna_summaries() used to die with
+  ## "could not find function ai.ask"
+  expect_false("ai.ask" %in% all.names(body(wgcna.create_module_titles)))
+})
+
+test_that("wgcna.create_module_titles skips failing and empty modules without aborting", {
+  testthat::local_mocked_bindings(
+    .wgcna_ask_title = function(question, model, ai = NULL) {
+      if (grepl("FAILME", question, fixed = TRUE)) stop("simulated LLM failure")
+      paste("title for:", question)
+    },
+    .package = "playbase"
+  )
+
+  extras <- list(
+    MEblue      = list(summary = "blue module summary"),
+    MEred       = list(summary = "FAILME module summary"),
+    MEturquoise = list(summary = "turquoise module summary"),
+    MEgrey      = list(summary = NULL),   # no summary  -> skipped
+    MEyellow    = list(summary = "   ")   # empty text  -> skipped
+  )
+  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras, from = "extras")
+
+  ## the failing module and the empty ones are skipped; the rest still get titles
+  expect_setequal(names(desc), c("MEblue", "MEturquoise"))
+  expect_true(grepl("blue module summary", desc[["MEblue"]]))
+  expect_true(grepl("turquoise module summary", desc[["MEturquoise"]]))
+})
+
+test_that("pgx.update_wgcna_summaries stores module titles next to the summaries", {
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, annot = NULL) {
+      list(MEblue = list(summary = "s"))
+    },
+    .wgcna_ask_title = function(question, model, ai = NULL) "T",
+    .package = "playbase"
+  )
+
+  pgx <- list(wgcna = list(me.genes = list(MEblue = c("g1", "g2"))))
+  out <- pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x"))
+
+  expect_equal(out$ai$wgcna$extras$MEblue$summary, "s")
+  expect_equal(out$ai$wgcna$extras$MEblue$title, "T")
 })

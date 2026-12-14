@@ -172,7 +172,39 @@
   values <- values[!is.na(values) & nzchar(values)]
   tab <- table(values)
   if (!length(tab)) return("-")
-  paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
+
+  ## Convention: samples with exp.matrix > 0 form the FIRST (numerator) group,
+  ## i.e. logFC/meta.fx > 0 = higher in the first named group. So order the
+  ## groups accordingly instead of relying on the alphabetical table() order.
+  first <- NULL
+  second <- NULL
+  em <- pgx$model.parameters$exp.matrix
+  if (!is.null(em) && contrast %in% colnames(em) &&
+      identical(rownames(em), rownames(pgx$contrasts))) {
+    col <- em[, contrast]
+    lab <- pgx$contrasts[, contrast]
+    pos <- table(lab[col > 0])
+    neg <- table(lab[col < 0])
+    pos <- pos[!is.na(names(pos)) & nzchar(names(pos))]
+    neg <- neg[!is.na(names(neg)) & nzchar(names(neg))]
+    if (length(pos)) first <- names(pos)[which.max(pos)]
+    if (length(neg)) second <- names(neg)[which.max(neg)]
+  }
+  if (is.null(first)) {
+    ## Fall back to parsing the contrast name, e.g. 'ab:treated_vs_control@x'
+    ## (same parsing as contrastAsLabels() in pgx-contrasts.R).
+    grp1 <- gsub(".*[:]|_vs_.*", "", contrast)
+    grp2 <- gsub(".*_vs_|@.*", "", contrast)
+    if (grp1 %in% names(tab)) first <- grp1
+    if (grp2 %in% names(tab)) second <- grp2
+  }
+
+  groups <- names(tab)
+  front <- c(first, second)
+  front <- front[!is.na(front)]
+  groups <- c(front, setdiff(groups, front))
+  tab <- tab[groups]
+  paste0(groups, " (n=", as.integer(tab), ")", collapse = " vs ")
 }
 
 .ai_report_get_contrast_context <- function(pgx, contrast, max_levels = 8L) {
