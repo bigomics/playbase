@@ -194,3 +194,16 @@ test_that("pgx.update_wgcna_summaries stores module titles next to the summaries
   expect_equal(out$ai$wgcna$extras$MEblue$summary, "s")
   expect_equal(out$ai$wgcna$extras$MEblue$title, "T")
 })
+
+test_that(".wgcna_ask_title reduces a multi-line answer to a single unquoted line", {
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) {
+      list(report = "\n\n\"Lipid metabolism and transport\"\n\nThis module is enriched in ...")
+    },
+    .package = "playbase"
+  )
+  expect_equal(
+    .wgcna_ask_title("q", model = "x"),
+    "Lipid metabolism and transport"
+  )
+})

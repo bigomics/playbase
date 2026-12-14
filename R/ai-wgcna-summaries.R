@@ -355,7 +355,10 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
          board = question),
     ai_opts
   )
-  title <- trimws(paste(res$report, collapse = " "))
+  ## a title is one line: keep the first non-empty line of a verbose answer
+  lines <- trimws(unlist(strsplit(paste(res$report, collapse = "\n"), "\n")))
+  lines <- lines[nzchar(lines)]
+  title <- if (length(lines)) lines[1] else ""
   ## strip surrounding quotes the model sometimes wraps around a bare title
   title <- sub("^[\"']+", "", title)
   title <- sub("[\"']+$", "", title)
