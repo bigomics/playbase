@@ -247,14 +247,21 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       genes.up <- rownames(limma0)[which.up]
       genes.dn <- rownames(limma0)[which.dn]
 
-      ## Always take at least first 100.. (HACK??!!!)
-      if (fisher.pad && length(genes.dn) < 100) {
-        genes.dn0 <- rownames(limma0)[order(limma0[, "logFC"])]
-        genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), 100)
-      }
-      if (fisher.pad && length(genes.up) < 100) {
-        genes.up0 <- rownames(limma0)[order(-limma0[, "logFC"])]
-        genes.up <- utils::head(unique(c(genes.up, genes.up0)), 100)
+      ## Pad the hit lists to a floor so fisher has something to test on a weak
+      ## contrast. The floor scales with the panel: a fixed 100 is a sensible
+      ## top-hits list on 20k RNA-seq genes, but it is most of a 92-protein
+      ## Olink panel, where nearly every set then overlaps the hits and fisher
+      ## has nothing left to test (playbase#538).
+      if (fisher.pad) {
+        hit.floor <- min(100, ceiling(0.05 * nrow(limma0)))
+        if (length(genes.dn) < hit.floor) {
+          genes.dn0 <- rownames(limma0)[order(limma0[, "logFC"])]
+          genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), hit.floor)
+        }
+        if (length(genes.up) < hit.floor) {
+          genes.up0 <- rownames(limma0)[order(-limma0[, "logFC"])]
+          genes.up <- utils::head(unique(c(genes.up, genes.up0)), hit.floor)
+        }
       }
 
       tt <- system.time({
