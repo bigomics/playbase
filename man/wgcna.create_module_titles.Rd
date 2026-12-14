@@ -7,18 +7,34 @@ available summary or from GSEA analysis. Note: this is not a module
 summary, just a short description of the module (e.g. to use as
 title).}
 \usage{
-wgcna.create_module_titles(wgcna, model, extras = NULL, from = "extras")
+wgcna.create_module_titles(
+  wgcna,
+  model,
+  extras = NULL,
+  from = "extras",
+  ai = NULL
+)
 }
 \arguments{
 \item{wgcna}{WGCNA result object (used for the GSEA fallback only).}
 
-\item{model}{LLM model id passed to \code{ai.ask()}.}
+\item{model}{LLM model id passed to \code{omicsai::omicsai_config()}.}
 
-\item{extras}{Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
-or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.}
+\item{extras}{Named list of module summaries (e.g.
+\code{pgx$ai$wgcna$extras} or \code{pgx$ai$wgcna_mox$extras}), each with a
+\code{$summary} field.}
 
 \item{from}{Either \code{"extras"} (use \code{extras}) or anything else to
 fall back to \code{wgcna$gsea}.}
+
+\item{ai}{Optional resolved AI options (from \code{.ai_resolve_defaults()});
+its credential and timeout settings are reused for the title calls.}
+}
+\value{
+A named character vector of titles, \code{NULL} when there is nothing
+  to title, or \code{NA} for an individual module whose call failed. A
+  provider failure is recorded as \code{NA}, never raised: titles are a
+  cosmetic addition to summaries that have already been produced.
 }
 \description{
 Create 3-6 word AI-generated descriptions of WGCNA modules using

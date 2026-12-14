@@ -46,3 +46,25 @@ test_that(".pathways_meta_fx leaves finite meta.fx untouched", {
   mx <- list(meta.fx = c(A = 1.5, B = -2.0), fc = NULL)
   expect_equal(.pathways_meta_fx(mx, c(TRUE, TRUE)), c(A = 1.5, B = -2.0))
 })
+
+test_that("fitted avg.1/avg.0 follow the first/second named group of a contrast", {
+  pgx <- playbase::PGX_CREATE
+  cm <- sign(playbase::makeContrastsFromLabelMatrix(
+    playbase::contrasts.convertToLabelMatrix(pgx$contrasts, pgx$samples)
+  ))
+  cm <- cm[, Matrix::colSums(cm == -1) > 0 & Matrix::colSums(cm == 1) > 0, drop = FALSE]
+  res <- playbase::compute_testGenes(pgx, cm, test.methods = "ttest.welch")
+
+  contrast <- "act12h_vs_notact"
+  mx <- res$gx.meta$meta[[contrast]]
+  first <- rownames(cm)[cm[, contrast] > 0]
+  second <- rownames(cm)[cm[, contrast] < 0]
+  ok <- is.finite(mx$meta.fx) & is.finite(mx$avg.0) & is.finite(mx$avg.1)
+
+  expect_equal(unname(mx$avg.1[ok]),
+               unname(rowMeans(res$X[, first, drop = FALSE])[ok]), tolerance = 1e-8)
+  expect_equal(unname(mx$avg.0[ok]),
+               unname(rowMeans(res$X[, second, drop = FALSE])[ok]), tolerance = 1e-8)
+  # and the sign of the effect must follow the group means it is derived from
+  expect_equal(sign(mx$avg.1[ok] - mx$avg.0[ok]), sign(mx$meta.fx[ok]))
+})

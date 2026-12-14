@@ -53,8 +53,12 @@
     annotation = info$title,
     logFC = omicsai::omicsai_format_num(mx$meta.fx[ord], 3L),
     q = omicsai::omicsai_format_pvalue(mx$meta.q[ord]),
-    avg_first = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
-    avg_second = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    ## avg.1 is the positive side of the contrast (the first named group of
+    ## "A_vs_B"), avg.0 the negative side -- see ngs.fitContrastsWithAllMethods.
+    ## Reading them the other way round labelled each group's mean with the
+    ## other group's name and inverted the described effect.
+    avg_first = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    avg_second = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
     significant_methods = paste0(support, "/", ncol(qmat)),
     sign_agreement = paste0(round(100 * sign_consistent), "%"),
     stringsAsFactors = FALSE,

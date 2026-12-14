@@ -315,9 +315,14 @@ ngs.fitContrastsWithAllMethods <- function(counts,
     samples1 <- lapply(apply(exp.matrix > 0, 2, which, simplify = FALSE), function(i) rownames(exp.matrix)[i])
     samples0 <- lapply(apply(exp.matrix < 0, 2, which, simplify = FALSE), function(i) rownames(exp.matrix)[i])
 
+    ## Column naming convention (shared with gset.meta and gx.limma): *1 is
+    ## the positive side of a contrast, *0 the negative side. For "A_vs_B" the
+    ## positive side is A, so avg.1 averages the FIRST named group and avg.0
+    ## the second. They used to be assigned the other way round, which made the
+    ## AI DE report's avg_first column show the second group's mean.
     avgX <- sapply(samplesX, function(s) rowMeans(X[, s, drop = FALSE], na.rm = TRUE))
-    avg.1 <- sapply(samples1, function(s) rowMeans(X[, s, drop = FALSE], na.rm = TRUE))
     avg.0 <- sapply(samples0, function(s) rowMeans(X[, s, drop = FALSE], na.rm = TRUE))
+    avg.1 <- sapply(samples1, function(s) rowMeans(X[, s, drop = FALSE], na.rm = TRUE))
 
     i <- j <- 1
     for (i in 1:length(outputs)) {

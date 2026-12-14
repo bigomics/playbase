@@ -136,12 +136,56 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    omicsai_gen_text = function(template, params = NULL, config, cache = NULL) {
+      omicsai:::omicsai_result(text = paste("title for:", template),
+                               metadata = list())
+    },
+    .package = "omicsai"
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
-  desc <- wgcna.create_module_titles(list(), model = "x", extras = extras, from = "extras")
+  desc <- playbase:::wgcna.create_module_titles(list(), model = "openai:gpt-5.4-mini", extras = extras, from = "extras")
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles survives a provider failure with NA titles", {
+  ## The title step used to call ai.ask(), deleted with the older AI helpers,
+  ## so every module title raised "could not find function" and took
+  ## pgx.update_wgcna_summaries() down with it. A failed call is now a NA
+  ## title: the summaries themselves stay usable.
+  testthat::local_mocked_bindings(
+    omicsai_gen_text = function(prompt, config, ...) stop("provider unavailable"),
+    .package = "omicsai"
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary"),
+                 MEbrown = list(summary = "brown module summary"))
+  desc <- playbase:::wgcna.create_module_titles(list(), model = "openai:gpt-5.4-mini", extras = extras, from = "extras")
+
+  expect_equal(names(desc), c("MEblue", "MEbrown"))
+  expect_true(all(is.na(desc)))
+})
+
+test_that("wgcna.create_module_titles falls back to gsea without the deleted helper", {
+  testthat::local_mocked_bindings(
+    omicsai_gen_text = function(template, params = NULL, config, cache = NULL) {
+      omicsai:::omicsai_result(text = paste("title for:", template),
+                               metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  wgcna <- list(
+    me.genes = list(MEblue = "g1"),
+    gsea = list(MEblue = matrix(1, 2, 3,
+                               dimnames = list(c("HALLMARK:A", "HALLMARK:B"),
+                                               c("p", "q", "score"))))
+  )
+  desc <- playbase:::wgcna.create_module_titles(wgcna, model = "openai:gpt-5.4-mini", extras = NULL, from = "gsea")
+
+  expect_equal(names(desc), "MEblue")
+  ## the GSEA term names are fed to the title prompt
+  expect_false(is.na(desc[["MEblue"]]))
 })
