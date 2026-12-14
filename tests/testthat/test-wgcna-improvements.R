@@ -102,16 +102,29 @@ test_that("wgcna.plotModuleTrajectory with end does not distort the non-rho layo
   ## graphics S3 dispatch in a state where the plot() generic no longer reaches
   ## plot.default, so a mocked plot.default is never called and `captured`
   ## stays NULL. Trace the generic itself -- it intercepts the call before
-  ## UseMethod dispatch. The tracer writes to the global env because the traced
-  ## frame's scope cannot see this test's locals; it is removed again on exit.
+  ## UseMethod dispatch.
+  ##
+  ## `plot` is re-exported and bound in more than one environment (namespace:base
+  ## wins for a call from package code, the attached package:graphics for
+  ## top-level code, namespace:graphics on other R versions), and which copy is
+  ## reached has varied with the surrounding suite. Trace every copy: tracing
+  ## only one leaves the capture silently dependent on that resolution. The
+  ## tracer writes to the global env because the traced frame's scope cannot see
+  ## this test's locals; it is removed again on exit.
   while (grDevices::dev.cur() > 1) grDevices::dev.off()
-  suppressMessages(trace(graphics::plot,
-        tracer = quote(assign("captured", x, envir = globalenv())),
-        print = FALSE,
-        where = asNamespace("graphics")))
+  trace_envs <- c(asNamespace("base"), asNamespace("graphics"),
+                  as.environment("package:graphics"))
+  for (te in trace_envs) {
+    try(suppressMessages(trace("plot",
+          tracer = quote(assign("captured", x, envir = globalenv())),
+          print = FALSE,
+          where = te)), silent = TRUE)
+  }
   assign("captured", NULL, envir = globalenv())
   on.exit({
-    suppressMessages(untrace(graphics::plot, where = asNamespace("graphics")))
+    for (te in trace_envs) {
+      try(suppressMessages(untrace("plot", where = te)), silent = TRUE)
+    }
     rm("captured", envir = globalenv())
   }, add = TRUE)
   grDevices::pdf(NULL)
