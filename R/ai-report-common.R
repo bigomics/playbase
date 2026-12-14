@@ -172,6 +172,16 @@
   values <- values[!is.na(values) & nzchar(values)]
   tab <- table(values)
   if (!length(tab)) return("-")
+  # Contrast names follow `[prefix:]MAIN_vs_REF[@suffix]`; MAIN (positive
+  # logFC) must be listed first, REF second. Fall back to the alphabetical
+  # table order if the MAIN group is not among the labels.
+  main <- sub(".*:", "", sub("_vs_.*", "", contrast))
+  ref <- sub("@.*", "", sub(".*_vs_", "", contrast))
+  if (grepl("_vs_", contrast, fixed = TRUE) && main %in% names(tab)) {
+    lv <- names(tab)
+    first <- c(main, if (ref != main && ref %in% lv) ref)
+    tab <- tab[c(first, setdiff(lv, first))]
+  }
   paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
 }
 

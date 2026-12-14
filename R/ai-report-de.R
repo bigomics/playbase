@@ -53,8 +53,10 @@
     annotation = info$title,
     logFC = omicsai::omicsai_format_num(mx$meta.fx[ord], 3L),
     q = omicsai::omicsai_format_pvalue(mx$meta.q[ord]),
-    avg_first = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
-    avg_second = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    # In the meta table avg.1 is the mean of the MAIN (positive, first) group
+    # and avg.0 the mean of the REF (second) group.
+    avg_first = omicsai::omicsai_format_num(mx$avg.1[ord], 3L),
+    avg_second = omicsai::omicsai_format_num(mx$avg.0[ord], 3L),
     significant_methods = paste0(support, "/", ncol(qmat)),
     sign_agreement = paste0(round(100 * sign_consistent), "%"),
     stringsAsFactors = FALSE,

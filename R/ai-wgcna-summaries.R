@@ -268,7 +268,7 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
     ## add short module descriptions (note: perhaps we should add in summary)
     descr <- wgcna.create_module_titles(
-      pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras")
+      pgx$wgcna, llm_model, extras=pgx$ai$wgcna$extras, from="extras", ai=ai)
     for(m in names(descr)) {
       pgx$ai$wgcna$extras[[m]]$title <- descr[[m]]
     }
@@ -284,7 +284,7 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
     ## add short module descriptions (note: perhaps we should add in summary)
     descr <- wgcna.create_module_titles(
-      pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras")
+      pgx$wgcna_mox, llm_model, extras=pgx$ai$wgcna_mox$extras, from="extras", ai=ai)
     for(m in names(descr)) {
       pgx$ai$wgcna_mox$extras[[m]]$title <- descr[[m]]
     }
@@ -300,13 +300,20 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 #' title).
 #'
 #' @param wgcna WGCNA result object (used for the GSEA fallback only).
-#' @param model LLM model id passed to \code{ai.ask()}.
+#' @param model LLM model id; overrides \code{ai$llm_model} when not \code{NULL}.
 #' @param extras Named list of module summaries (e.g. \code{pgx$ai$wgcna$extras}
 #'   or \code{pgx$ai$wgcna_mox$extras}), each with a \code{$summary} field.
 #' @param from Either \code{"extras"} (use \code{extras}) or anything else to
 #'   fall back to \code{wgcna$gsea}.
-wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras") {
-  desc <- c()
+#' @param ai Optional report-generation options list (resolved through
+#'   \code{.ai_resolve_defaults}; carries credentials, timeout, retries).
+#' @return Named character vector of titles for the modules that succeeded
+#'   (failed modules are omitted).
+wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras", ai=NULL) {
+  ai <- .ai_resolve_defaults(ai)
+  if (!is.null(model)) ai$llm_model <- model
+
+  desc <- character(0)
   has.extras <- !is.null(extras)
 
   cc <- "Create a title describing the overall biological function in 3-6 words. Just in plain text, no markup. Just title. Input:"
@@ -315,7 +322,8 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras")
     for(m in names(extras)) {
       summ <- extras[[m]]$summary
       q <- paste(cc, summ)
-      desc[m] <- ai.ask(q, model=model)
+      res <- .wgcna_ask_title(q, ai, module = m)
+      if (!is.na(res)) desc[m] <- res
     }
   } else if(!is.null(wgcna$gsea))  {
     message("creating titles using gsea results")
@@ -326,13 +334,28 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras")
       topsets <- gsub(".*[:]|\\(.*","",topsets)
       topsets <- paste0(trimws(topsets), collapse="; ")
       q <- paste(cc, topsets)
-      desc[m] <- ai.ask(q, model=model)
+      res <- .wgcna_ask_title(q, ai, module = m)
+      if (!is.na(res)) desc[m] <- res
     }
   } else {
     message("[wgcna.create_module_titles] ERROR. No module summaries found.")
     return(NULL)
   }
-  
+
   return(desc)
 }
 
+## Ask the LLM for a single short title. Never errors: returns NA_character_
+## (with a message) on failure so one bad module does not abort the batch.
+.wgcna_ask_title <- function(q, ai, module = NULL) {
+  res <- tryCatch(
+    .ai_report_run_prompt(list(system = NULL, board = q), ai)$report,
+    error = function(e) {
+      message("[wgcna.create_module_titles] module '", module, "' failed: ",
+              conditionMessage(e))
+      NA_character_
+    }
+  )
+  if (is.null(res) || length(res) != 1L) return(NA_character_)
+  trimws(res)
+}

@@ -136,7 +136,7 @@ test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in th
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {
   testthat::local_mocked_bindings(
-    ai.ask = function(question, model, ...) paste("title for:", question)
+    .ai_report_run_prompt = function(bp, ai) list(report = paste("title for:", bp$board))
   )
 
   extras <- list(MEblue = list(summary = "blue module summary"))
@@ -144,4 +144,20 @@ test_that("wgcna.create_module_titles picks up the extras passed in, not a hardc
 
   expect_equal(names(desc), "MEblue")
   expect_true(grepl("blue module summary", desc[["MEblue"]]))
+})
+
+test_that("wgcna.create_module_titles survives LLM errors and omits failed modules", {
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) stop("boom")
+  )
+
+  extras <- list(MEblue = list(summary = "blue module summary"))
+  desc <- expect_no_error(
+    suppressMessages(
+      wgcna.create_module_titles(list(), model = "x", extras = extras, from = "extras")
+    )
+  )
+
+  expect_false("MEblue" %in% names(desc))
+  expect_length(desc, 0)
 })
