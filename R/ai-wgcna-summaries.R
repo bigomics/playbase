@@ -335,7 +335,8 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras",
 
   cc <- paste(
     "Create a title describing the overall biological function in 3-6 words.",
-    "Just in plain text, no markup. Just title. Input:"
+    "Just in plain text, no markup. Just title. Input:",
+    collapse = " "
   )
   if(!(from == "extras" && has.extras) && is.null(wgcna$gsea)) {
     message("[wgcna.create_module_titles] ERROR. No module summaries found.")
@@ -389,9 +390,20 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras",
     message("creating titles using gsea results")
     for(m in names(wgcna$me.genes)) {
       gsea <- wgcna$gsea[[m]]
-      topsets <- utils::head(rownames(gsea), 100)
+      ## A module can be in me.genes but missing from gsea (or have an empty
+      ## table). Titling off an empty prompt would ask the model to invent a
+      ## function, so such a module is left untitled.
+      topsets <- if (is.null(gsea)) NULL else utils::head(rownames(gsea), 100)
+      if (length(topsets) == 0) {
+        desc[m] <- NA_character_
+        next
+      }
       topsets <- gsub(".*[:]|\\(.*","",topsets)
       topsets <- paste0(trimws(topsets), collapse="; ")
+      if (!nzchar(trimws(topsets))) {
+        desc[m] <- NA_character_
+        next
+      }
       desc[m] <- ask_title(paste(cc, topsets))
     }
   }

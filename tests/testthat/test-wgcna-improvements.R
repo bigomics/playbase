@@ -189,3 +189,29 @@ test_that("wgcna.create_module_titles falls back to gsea without the deleted hel
   ## the GSEA term names are fed to the title prompt
   expect_false(is.na(desc[["MEblue"]]))
 })
+
+test_that("wgcna.create_module_titles leaves modules with no GSEA entry untitled", {
+  ## me.genes and gsea need not cover the same modules; titling a module with
+  ## no terms would send an empty prompt and invite an invented function.
+  testthat::local_mocked_bindings(
+    omicsai_gen_text = function(template, params = NULL, config, cache = NULL) {
+      ## the prompt must be one string, not a vector of fragments
+      expect_length(template, 1L)
+      omicsai:::omicsai_result(text = "a title", metadata = list())
+    },
+    .package = "omicsai"
+  )
+
+  wgcna <- list(
+    me.genes = list(MEblue = "g1", MEred = "g2"),
+    gsea = list(MEblue = matrix(1, 2, 1,
+                                dimnames = list(c("HALLMARK:A", "HALLMARK:B"),
+                                                "q.value")))
+  )
+  desc <- playbase:::wgcna.create_module_titles(wgcna, model = "openai:gpt-5.4-mini",
+                                                extras = NULL, from = "gsea")
+
+  expect_equal(names(desc), c("MEblue", "MEred"))
+  expect_equal(desc[["MEred"]], NA_character_)
+  expect_false(is.na(desc[["MEblue"]]))
+})
