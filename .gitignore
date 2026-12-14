@@ -103,3 +103,6 @@ rsconnect/
 
 .claude
 .CLAUDE.md
+
+# Plot device output from the test suite
+Rplots.pdf
