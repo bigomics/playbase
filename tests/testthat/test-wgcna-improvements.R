@@ -161,3 +161,21 @@ test_that("wgcna.create_module_titles survives LLM errors and omits failed modul
   expect_false("MEblue" %in% names(desc))
   expect_length(desc, 0)
 })
+
+test_that("wgcna.create_module_titles honours ai$on_error", {
+  testthat::local_mocked_bindings(
+    .ai_report_run_prompt = function(bp, ai) stop("boom")
+  )
+  extras <- list(MEblue = list(summary = "blue module summary"))
+
+  expect_error(
+    suppressMessages(wgcna.create_module_titles(
+      list(), model = "x", extras = extras, ai = list(on_error = "abort"))),
+    "boom"
+  )
+  expect_warning(
+    suppressMessages(wgcna.create_module_titles(
+      list(), model = "x", extras = extras, ai = list(on_error = "warn"))),
+    "boom"
+  )
+})

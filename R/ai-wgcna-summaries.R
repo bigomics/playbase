@@ -351,8 +351,11 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras",
   res <- tryCatch(
     .ai_report_run_prompt(list(system = NULL, board = q), ai)$report,
     error = function(e) {
-      message("[wgcna.create_module_titles] module '", module, "' failed: ",
-              conditionMessage(e))
+      msg <- paste0("[wgcna.create_module_titles] module '", module,
+                    "' failed: ", conditionMessage(e))
+      if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
+      if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE)
+      else message(msg)
       NA_character_
     }
   )
