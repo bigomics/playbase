@@ -285,8 +285,12 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
 # Attach short module descriptions to a slot's extras. Titles are derived from
 # the summaries that were just generated, so they are a finishing touch rather
-# than the deliverable: a failure here (provider outage, unknown model, no
-# credentials) leaves the summaries in place instead of discarding them.
+# than the deliverable. A failed title call is reported according to the run's
+# `on_error` policy, like every other AI failure in this pipeline:
+# - "warn"/"skip": the individual titles are already NA (see
+#   wgcna.create_module_titles), so there is nothing to add and nothing to
+#   discard; the summaries stand as generated.
+# - "abort": the caller asked for a hard failure, and gets one.
 .wgcna_add_module_titles <- function(pgx, wgcna, extras, ai) {
   if (is.null(extras) || length(extras) == 0) return(extras)
   ## add short module descriptions (note: perhaps we should add in summary)
@@ -297,6 +301,7 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
     error = function(e) {
       msg <- paste0("[pgx.update_wgcna_summaries] module titles failed: ",
                     conditionMessage(e))
+      if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
       if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE) else info(msg)
       NULL
     }
@@ -365,6 +370,9 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras",
       res <- omicsai::omicsai_gen_text(question, config = cfg)
       if (is.character(res)) res else res$text
     }, error = function(e) {
+      ## Honour the run's on_error policy here rather than always swallowing the
+      ## failure: a caller asking for "abort" wants the hard failure.
+      if (!is.null(ai) && identical(ai$on_error, "abort")) stop(e)
       message("[wgcna.create_module_titles] title generation failed: ",
               conditionMessage(e))
       NULL

@@ -215,3 +215,28 @@ test_that("wgcna.create_module_titles leaves modules with no GSEA entry untitled
   expect_equal(desc[["MEred"]], NA_character_)
   expect_false(is.na(desc[["MEblue"]]))
 })
+
+test_that("a failed title call honours on_error instead of being swallowed", {
+  testthat::local_mocked_bindings(
+    omicsai_gen_text = function(...) stop("provider down"),
+    .package = "omicsai"
+  )
+  extras <- list(MEblue = list(summary = "blue summary"))
+
+  expect_error(
+    playbase:::.wgcna_add_module_titles(
+      list(), list(me.genes = list(MEblue = "g1"), gsea = NULL), extras,
+      list(llm_model = "openai:gpt-5.4-mini", on_error = "abort")
+    ),
+    "module titles failed"
+  )
+
+  ## warn/skip keep the summaries: the per-module title is simply NA
+  kept <- playbase:::.wgcna_add_module_titles(
+    list(), list(me.genes = list(MEblue = "g1"), gsea = NULL), extras,
+    list(llm_model = "openai:gpt-5.4-mini", on_error = "skip")
+  )
+  expect_equal(names(kept), "MEblue")
+  expect_equal(kept$MEblue$summary, "blue summary")
+  expect_null(kept$MEblue$title)
+})
