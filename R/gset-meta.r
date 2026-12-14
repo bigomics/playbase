@@ -249,10 +249,9 @@ gset.fitContrastsWithAllMethods <- function(gmt,
 
       ## Always take at least the top nmin.. (HACK??!!!). The floor was 100
       ## for every panel: 0.5% of RNA-seq, but half of a 430-metabolite panel
-      ## and more than an Olink Target 96 panel. Scale it to 5% of the
-      ## features, capped at 100: unchanged from 2,000 features up, and
-      ## never more than the features there are.
-      nmin <- min(100, ceiling(0.05 * nrow(limma0)), nrow(limma0))
+      ## and more than an Olink Target 96 panel. Scale it to 20% of the
+      ## features, capped at 100: unchanged from 500 features up.
+      nmin <- min(100, ceiling(0.20 * nrow(limma0)), nrow(limma0))
       if (fisher.pad && length(genes.dn) < nmin) {
         genes.dn0 <- rownames(limma0)[order(limma0[, "logFC"])]
         genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), nmin)
