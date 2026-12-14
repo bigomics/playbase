@@ -24,8 +24,11 @@ jobs:
       -
         name: Update DESCRIPTION imports
         run: |
-          docker run --rm -v "$PWD":/playbase -w /playbase rocker/tidyverse:4.3 \
-            Rscript -e "install.packages('renv', repos='https://cloud.r-project.org'); source('dev/write_description.R')"
+          ## The project image already ships renv, remotes and devtools, so the
+          ## sync runs without reaching CRAN. dev/write_description.R keeps its
+          ## own require() guards for other environments.
+          docker run --rm -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
+            Rscript -e "source('dev/write_description.R')"
       -
         name: Commit updated DESCRIPTION
         run: |
@@ -37,8 +40,12 @@ jobs:
       -
         name: Update documentation
         run: |
-          docker run --rm --pull=always -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
-            Rscript -e "install.packages('devtools', repos='https://cloud.r-project.org'); devtools::document()"
+          ## devtools is already in the image; installing it from CRAN on every
+          ## run made this step network-bound and it has hung the job (an
+          ## orphaned worker left the run "in progress" with no process alive).
+          ## The timeout turns any future stall into a failure, not a hang.
+          timeout 600 docker run --rm --pull=always -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
+            Rscript -e "devtools::document()"
       -
         name: Commit updated documentation
         run: |
