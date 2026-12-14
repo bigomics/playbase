@@ -285,12 +285,15 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
 
 # Attach short module descriptions to a slot's extras. Titles are derived from
 # the summaries that were just generated, so they are a finishing touch rather
-# than the deliverable. A failed title call is reported according to the run's
-# `on_error` policy, like every other AI failure in this pipeline:
-# - "warn"/"skip": the individual titles are already NA (see
-#   wgcna.create_module_titles), so there is nothing to add and nothing to
-#   discard; the summaries stand as generated.
-# - "abort": the caller asked for a hard failure, and gets one.
+# than the deliverable.
+#
+# `on_error` is applied in two places, each for what only it can see:
+# - wgcna.create_module_titles() (ask_title) sees each provider error and, under
+#   "abort", re-raises it; otherwise it records that module's title as NA.
+# - this wrapper sees that re-raised error and lets it propagate unchanged, so
+#   the caller gets the provider's own failure rather than a re-wrapped one.
+#   Under "warn"/"skip" nothing normally reaches it; if something else raises,
+#   it is reported per policy and the summaries are kept as generated.
 .wgcna_add_module_titles <- function(pgx, wgcna, extras, ai) {
   if (is.null(extras) || length(extras) == 0) return(extras)
   ## add short module descriptions (note: perhaps we should add in summary)
@@ -299,9 +302,11 @@ pgx.update_wgcna_summaries <- function(pgx, ai = NULL) {
       wgcna, ai$llm_model, extras = extras, from = "extras", ai = ai
     ),
     error = function(e) {
+      ## an "abort" from ask_title propagates unchanged; anything else here is
+      ## an unexpected failure and is reported without discarding summaries
+      if (identical(ai$on_error, "abort")) stop(e)
       msg <- paste0("[pgx.update_wgcna_summaries] module titles failed: ",
                     conditionMessage(e))
-      if (identical(ai$on_error, "abort")) stop(msg, call. = FALSE)
       if (identical(ai$on_error, "warn")) warning(msg, call. = FALSE) else info(msg)
       NULL
     }
@@ -370,8 +375,10 @@ wgcna.create_module_titles <- function(wgcna, model, extras=NULL, from="extras",
       res <- omicsai::omicsai_gen_text(question, config = cfg)
       if (is.character(res)) res else res$text
     }, error = function(e) {
-      ## Honour the run's on_error policy here rather than always swallowing the
-      ## failure: a caller asking for "abort" wants the hard failure.
+      ## This is the only place each provider error is visible, so `on_error`
+      ## decides here: "abort" re-raises (the wrapper then lets it through
+      ## unchanged), "warn"/"skip" record the module's title as NA so the
+      ## summaries already generated are kept.
       if (!is.null(ai) && identical(ai$on_error, "abort")) stop(e)
       message("[wgcna.create_module_titles] title generation failed: ",
               conditionMessage(e))
