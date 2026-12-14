@@ -20,10 +20,16 @@ Pick the source from the user request:
   `git diff`, `git diff --cached`, and
   `git ls-files --others --exclude-standard`.
 - **Branch**: if the local tree is clean or the user asks for the branch,
-  review `git diff origin/devel...HEAD`. playbase's default branch is `devel`
-  (not `main`), and CI tests the merge result into `devel`: if the branch is
-  behind, merge or rebase onto `origin/devel` first. If `devel` is stale or
-  unavailable, say what source was used.
+  review `git diff origin/<base>...HEAD`, where `<base>` is the branch the PR
+  targets — playbase's default branch is `devel` (not `main`), and CI tests the
+  merge result into it: if the branch is behind, merge or rebase onto
+  `origin/<base>` first. If the base is stale or unavailable, say what source
+  was used.
+
+Then run the external reviewer on the same range (`ocr review --from
+origin/<base> --to HEAD --audience agent`) and clear its Bugs and Security
+findings before writing the report. It covers source files only; `man/` and
+tests remain yours.
 
 Read enough surrounding code and the nearest relevant `AGENTS.md` files to
 judge each changed line in context. Anchor every finding to a changed line.
