@@ -50,8 +50,9 @@ is in `.agents/skills/bigomics-code-review/SKILL.md`; harnesses that discover
 that directory should run it. The angles are repeated here because not every
 agent reads that directory.
 
-Review `git diff origin/devel...HEAD` (merge or rebase onto `origin/devel`
-first, because CI tests the merge result).
+Review `git diff origin/<base>...HEAD`, where `<base>` is the branch the PR
+targets — `devel` unless the PR says otherwise (merge or rebase onto it first,
+because CI tests the merge result).
 
 - **Correctness**: logic errors, edge cases, bad defaults, races, broken
   control flow, bad paths, or data loss.
