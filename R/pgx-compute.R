@@ -740,11 +740,8 @@ pgx.createPGX <- function(counts,
       custom.geneset = custom.geneset,
       max.genesets = max.genesets,
       include_default_gmt = include_default_gmt,
-      include_iea = include_iea,
-      species_go = species_go,
-      species_prefix = TRUE,  ## if multispecies
-      norm.cols = TRUE) 
-
+      species_go = species_go
+    )
   }
 
   ## --------------------------------

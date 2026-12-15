@@ -1264,7 +1264,7 @@ wgcna.getTopMEfeatures <- function(wgcna, n=10, k=NULL, sortby="mm") {
   for(e in ordME) {
     ff <- names(cc)[which(cc == e)]
     if(sortby == "mm") {
-      ii <- order(-M[ff,e])
+      ii <- order(-M[ff, sub("^ME", "", e)])
     } else {
       ii <- order(-sdx[ff])
     }

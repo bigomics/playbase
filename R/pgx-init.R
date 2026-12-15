@@ -264,8 +264,7 @@ pgx.initialize <- function(pgx, progress=NULL) {
     pgx$genes$gene_name
   )
 
-  # multispecies: organism is a vector, so test with any()
-  if (any(normalizeOrganism(pgx$organism) == "Homo sapiens") | !is.null(pgx$version)) {
+  if (pgx$organism %in% c("Human", "human") | !is.null(pgx$version)) {
     pgx$families <- lapply(playdata::FAMILIES, function(x) {
       intersect(x, genes)
     })

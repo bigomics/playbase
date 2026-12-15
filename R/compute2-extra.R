@@ -468,18 +468,13 @@ compute_deconvolution <- function(pgx, rna.counts = .pgx_count_scale_matrix(pgx)
 #' @export
 compute_cellcycle_gender <- function(pgx, rna.counts = .pgx_count_scale_matrix(pgx)) {
   if (!is.null(pgx$organism)) {
-    is.human <- any(normalizeOrganism(pgx$organism) == "Homo sapiens")
+    is.human <- (tolower(pgx$organism) == "human")
   } else {
-    is.human <- any(normalizeOrganism(pgx.getOrganism(pgx)) == "Homo sapiens")
+    is.human <- (tolower(pgx.getOrganism(pgx)) == "human")
   }
 
   if (is.human) {
 
-    species <- unique(pgx$genes$species)
-    jj <- 1:nrow(pgx$counts)
-    if (length(species) > 1) jj <- which(normalizeOrganism(pgx$genes$species) == "Homo sapiens")
-    rna.counts <- rna.counts[jj, , drop = FALSE]
-    
     message("estimating cell cycle (using Seurat)...")
     pgx$samples$cell.cycle <- NULL
     pgx$samples$.cell.cycle <- NULL
@@ -562,9 +557,7 @@ compute_drugActivityEnrichment <- function(pgx, libx.dir = NULL) {
     f <- names(ref.db)[i]
     message("[compute_drugActivityEnrichment] computing activity CMAP for ", f)
     X <- ref.db[[i]]
-    # organism can be a vector (multi-species); all() keeps a mixed object on
-    # the mapping path, where human_ortholog is per-gene anyway
-    if (!all(normalizeOrganism(pgx$organism) == "Homo sapiens")) {
+    if (!pgx$organism %in% c("Human", "human")) {
       ## L1000/CMAP reference profiles are human gene symbols
       rowid <- data.table::chmatch(rownames(X), pgx$genes$human_ortholog, nomatch = NA)
       rownames(X) <- pgx$genes$human_ortholog[rowid]
