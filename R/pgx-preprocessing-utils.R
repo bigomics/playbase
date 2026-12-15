@@ -248,11 +248,11 @@
 # Averaged duplicate groups are kept only when every source member survives.
 # The returned index follows current processed row order.
 .pgx_rows_for_source_rows <- function(metadata, keep_rows) {
-  which(vapply(
-    metadata$alignment$rows,
-    function(group) all(group %in% keep_rows),
-    logical(1)
-  ))
+  rows <- metadata$alignment$rows
+  ## One lookup for all rows: `%in%` per row rescans `keep_rows` every time.
+  dropped <- !(unlist(rows, use.names = FALSE) %in% keep_rows)
+  group <- rep(seq_along(rows), lengths(rows))
+  setdiff(seq_along(rows), group[dropped])
 }
 
 # Composes current row groups into the source-row alignment.

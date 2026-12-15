@@ -322,3 +322,15 @@ test_that("createPGX aggregates X by symbol while counts keep source rows", {
   )
   expect_equal(pgx$X["P2_pepC", ], log2(counts["P2_pepC", ] + 1))
 })
+
+test_that("processed rows survive only when every source row is kept", {
+  rows_for <- getFromNamespace(".pgx_rows_for_source_rows", "playbase")
+  meta <- function(rows) list(alignment = list(rows = rows))
+  ## Single rows, averaged groups, and an order unlike the source order.
+  rows <- list(c(1L, 2L), 5L, c(3L, 6L), 4L)
+
+  expect_identical(rows_for(meta(rows), 1:6), 1:4)
+  expect_identical(rows_for(meta(rows), c(6L, 5L, 3L, 1L)), 2:3)
+  expect_identical(rows_for(meta(rows), integer()), integer())
+  expect_identical(rows_for(meta(list()), 1:6), integer())
+})
