@@ -586,9 +586,13 @@ pgx.createPGX <- function(counts,
     if (length(kk) > 0) {
       feature.lengths <- as.character(pgx$genes[, kk[1]])
     }
-    for (i in 1:nrow(pgx$genes)) {
-      pgx$genes[i, hh[1]] <- reorder_uniprots(pgx$genes[i, hh[1]], feature.lengths[i])$feature
+    ## On a plain vector: assigning data.frame cells one by one copies the
+    ## table each time, which took over an hour on an EPIC methylation array.
+    uniprot <- pgx$genes[[hh[1]]]
+    for (i in seq_along(uniprot)) {
+      uniprot[i] <- reorder_uniprots(uniprot[i], feature.lengths[i])$feature
     }
+    pgx$genes[[hh[1]]] <- uniprot
   }
 
   if (is.null(pgx$genes)) {

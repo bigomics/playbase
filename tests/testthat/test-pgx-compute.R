@@ -942,3 +942,28 @@ test_that("createPGX stores peptide-level proteomics under its label, runs it as
   same <- setdiff(names(prot), c("datatype", "date"))
   expect_identical(peptide[same], prot[same])
 })
+
+test_that("createPGX reorders the uniprot column of the gene table", {
+  ids <- paste0("g", 1:4)
+  counts <- matrix(1:16, 4L, dimnames = list(ids, paste0("s", 1:4)))
+  samples <- data.frame(group = c("a", "a", "b", "b"), row.names = colnames(counts))
+  contrasts <- matrix(c(-1, -1, 1, 1), dimnames = list(colnames(counts), "b_vs_a"))
+  annot <- data.frame(
+    symbol = ids,
+    uniprot = c("I3L1P8;Q02978", "P05067-2;P05067", "Q02978", NA),
+    row.names = ids
+  )
+  pgx <- suppressMessages(playbase::pgx.createPGX(
+    counts = counts, samples = samples, contrasts = contrasts,
+    organism = "No organism", datatype = "RNA-seq", annot_table = annot,
+    add.gmt = FALSE, filter.genes = FALSE, only.known = FALSE,
+    only.proteincoding = FALSE, convert.hugo = FALSE, prune.samples = FALSE
+  ))
+
+  column <- grep("uniprot", tolower(colnames(pgx$genes)))[1]
+  expect_identical(
+    as.character(pgx$genes[ids[1:3], column]),
+    c("Q02978;I3L1P8", "P05067;P05067-2", "Q02978")
+  )
+  expect_true(pgx$genes[ids[4], column] %in% c(NA, ""))
+})
