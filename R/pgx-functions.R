@@ -780,9 +780,9 @@ pgx.getOrganism <- function(pgx, capitalise = FALSE) {
     org <- ifelse(is.mouse, "mouse", "human")
   }
 
-  if (capitalise && org %in% c("mouse", "human")) {
-    if (org == "mouse") org <- "Mouse"
-    if (org == "human") org <- "Human"
+  if (capitalise && any(org %in% c("mouse", "human"))) {
+    if (any(org == "mouse")) org[which(org == "mouse")] <- "Mouse"
+    if (any(org == "human")) org[which(org == "human")] <- "Human"
   }
   return(org)
 }
@@ -2053,6 +2053,7 @@ normalize_cols <- function(G) {
 #' @export
 make_unique <- function(s, sep = ".") {
   s[is.na(s)] <- "NA"
+  s <- iconv2utf8(s)
   make.unique(s, sep = sep)
 }
 
@@ -2061,6 +2062,7 @@ make_unique <- function(s, sep = ".") {
 #' @export
 make_unique_ws <- function(s, sep = "", iter = 10 * length(s)) {
   s[is.na(s)] <- "NA"
+  s <- iconv2utf8(s)  
   num.dup <- sum(duplicated(s), na.rm = TRUE) > 0
   if (!num.dup) {
     return(s)

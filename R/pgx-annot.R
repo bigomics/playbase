@@ -67,10 +67,10 @@ cleanupAnnotation <- function(genes) {
   genes$ortholog[is.na(genes$ortholog)] <- ""
   if (!is.null(genes$human_ortholog)) genes$human_ortholog[is.na(genes$human_ortholog)] <- ""
 
-  # replace NA or empty symbol by "{feature}" so there is always a readable name
+  # replace NA or empty symbol by "{feature}" so there is always a readable symbol name
   ii <- which(genes$symbol %in% c(NA, "", "-"))
   genes$symbol[ii] <- paste0("{", genes$feature[ii], "}")
-  genes$gene_title[ii] <- "Uknown feature"
+  genes$gene_title[ii] <- ""
 
   # if organism is human, ortholog should be NA (matching old
   # playbase annot). NEED RETHINK (this is not very consistent).
@@ -110,3 +110,113 @@ getHumanOrtholog <- function(organism, symbols,
     verbose = verbose
   )
 }
+#' Return n example features (symbols) for given organism
+#' 
+#' @export
+getExampleFeatures <- function(organism, n=20, db=c("gprofiler","orgdb")) {
+  if(organism %in% MAIN_ORGANISMS && length(db)==2) {
+    db <- c("orgdb","gprofiler")
+  }
+  f <- NULL
+  for(d in db) {
+    if(d == "orgdb") {
+      f <- try(getExampleFeatures.ORGDB(organism, n=n, protein.coding=TRUE,
+        type="SYMBOL"), silent=TRUE)
+    }
+    if(d == "gprofiler") {
+      f <- try(getExampleFeatures.GPROFILER(organism, n=n), silent=TRUE)
+    }
+    if(d == "uniprot") {
+      f <- try(getExampleFeatures.UNIPROT(organism, n=n), silent=TRUE)
+    }
+    if(inherits(f,"try-error")) f <- NULL
+    if(!is.null(f)) break
+  }
+  return(f)
+}
+
+getExampleFeatures.ORGDB <- function(organism, n, protein.coding=TRUE, type="SYMBOL") {
+  organism <- normalizeOrganism(organism)
+  orgdb <- getOrgDb(organism, use.ah = NULL)
+  if (is.null(orgdb)) {
+    message("[getGeneAnnotation.ANNOTHUB] ERROR: orgdb == NULL: ", is.null(orgdb))
+    return(NULL)
+  } else {
+    message(paste0("[getGeneAnnotation.ANNOTHUB] OrgDb for '",organism,"' retrieved..."))
+  }
+
+  cols <- c(type, "SYMBOL", "ALIAS", "GENETYPE")
+  cols <- intersect(cols, AnnotationDbi::keytypes(orgdb))
+  if("SYMBOL" %in% cols) {
+    cols <- setdiff(cols, c("ALIAS"))    
+  }
+  
+  ez <- AnnotationDbi::keys(orgdb, keytype="ENTREZID")
+  ez <- head( sample(ez), 10*n)
+  
+  suppressMessages(suppressWarnings(
+    annot <- AnnotationDbi::select(
+      orgdb,
+      keys = ez,
+      columns = unique(cols),
+      keytype = "ENTREZID"
+    )
+  ))
+
+  if("GENETYPE" %in% cols && protein.coding) {
+    annot <- annot[grep("protein", annot$GENETYPE),]
+  }
+  symbol.name <- cols[1]
+  symbols <- unique(annot[,symbol.name])
+  head(symbols, n)
+}
+
+getExampleFeatures.GPROFILER <- function(organism, n) {
+  species_id <- .map_gprofiler_id(organism)  
+  if(is.null(species_id)) {
+    message("[getExampleFeatures.GPROFILER] unknown species")
+    return(NULL)
+  }
+  query = c("GO:0008150")  ## biological process
+  out <- try(gprofiler2::gconvert(query, organism=species_id,
+    mthreshold=Inf, target="ENSG"))
+  sample(out$name, n)
+}
+
+#' Taxonomy ID for UniProt.ws queries. Prefer our own species table:
+#' it's exact and sidesteps species_name strings (e.g. "Cricetulus
+#' barabensis_griseus") that don't match UniProt's own species names
+#' for pattern search. Returns NULL if not found.
+getTaxId.UNIPROT <- function(organism) {
+  ## playbase no longer ships its own species table (moved to
+  ## playbase.annotation); fall back straight to the live UniProt lookup.
+  organism <- normalizeOrganism(organism)
+  sp <- try(UniProt.ws::availableUniprotSpecies(pattern = organism), silent = TRUE)
+  if (inherits(sp, "try-error") || is.null(sp) || nrow(sp) == 0) return(NULL)
+  sp[1, "Taxon Node"]
+}
+
+#' Example features (UniProt accessions) for organisms with no OrgDb
+#' package and no g:Profiler entry. Last-resort fallback: pulls a random
+#' sample of that organism's UniProt.ws keys directly.
+getExampleFeatures.UNIPROT <- function(organism, n) {
+  if (!requireNamespace("UniProt.ws", quietly = TRUE)) {
+    message("[getExampleFeatures.UNIPROT] UniProt.ws not installed; skipping")
+    return(NULL)
+  }
+
+  taxid <- getTaxId.UNIPROT(organism)
+  if (is.null(taxid)) {
+    message("[getExampleFeatures.UNIPROT] unknown species")
+    return(NULL)
+  }
+  up <- try(UniProt.ws::UniProt.ws(taxId = taxid), silent = TRUE)
+  if (inherits(up, "try-error")) {
+    message("[getExampleFeatures.UNIPROT] could not connect for taxId ", taxid)
+    return(NULL)
+  }
+  pp <- UniProt.ws::keys(up, "UniProtKB")
+  if (length(pp) == 0) return(NULL)
+  sample(pp, min(n, length(pp)))
+}
+

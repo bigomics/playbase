@@ -264,7 +264,8 @@ pgx.initialize <- function(pgx, progress=NULL) {
     pgx$genes$gene_name
   )
 
-  if (pgx$organism %in% c("Human", "human") | !is.null(pgx$version)) {
+  # multispecies: organism is a vector, so test with any()
+  if (any(normalizeOrganism(pgx$organism) == "Homo sapiens") | !is.null(pgx$version)) {
     pgx$families <- lapply(playdata::FAMILIES, function(x) {
       intersect(x, genes)
     })
@@ -379,6 +380,11 @@ pgx.initialize <- function(pgx, progress=NULL) {
       pgx$drugs$combo <- NULL
     }
     pgx <- pgx.update_drugs_results(pgx)
+  }
+
+  if(!is.null(pgx$wgcna)) {
+    message("[pgx.initialize] Updating wgcna results...")
+    pgx$wgcna <- wgcna.init(pgx$wgcna)
   }
   
   ## ----------------------------------------------------------------

@@ -19,7 +19,8 @@ compute_testGenesets(
 
 \item{test.methods}{Character vector with the methods to use for testing.
 Currently supported: "fisher", "ssgsea", "gsva", "spearman", "camera",
-"fry", "fgsea", "globaltest".}
+"fry", "fgsea", "globaltest". Defaults to "gsva", "camera", "fgsea"; an
+empty vector skips the gene-set testing and returns the object unchanged.}
 
 \item{remove.outputs}{Logical indicating whether to remove large outputs.}
 }

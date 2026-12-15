@@ -78,7 +78,9 @@ uniprot2gene <- function(uniprots, organism) {
 strip_postfix <- function(s) {
   stripFUN <- function(s) {
     #sub(paste0("[._].*$|[-][0-9.]+$"), "", s)
-    sub(paste0("[.][0-9]+$"), "", s) 
+    s <- sub("[.][0-9]+$", "", s)
+    ## strip '-N' isoform only from UniProt accessions (keeps NKX2-1, KRTAP4-11)
+    sub("^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})-[0-9]+$", "\\1", s)
   }
   ss <- strsplit(s, split = ";")
   ss <- lapply(ss, function(s) stripFUN(s))
@@ -89,15 +91,24 @@ strip_postfix <- function(s) {
 #' Cleanup probe names from postfixes or version numbers. Retains
 #' prefix needed for multi-omics.
 #'
-.clean_probe_names <- function(probes, sep = ".-") {
+.clean_probe_names <- function(probes, sep="-.", sep2="_") {
   probes0 <- probes
   probes <- trimws(probes)  
   probes[is.na(probes)] <- ""
-  ## strip multiple probes
+  ## strip multiple probes. retain only first
   probes <- sub("[;].*", "", probes)
-  ## strip away anything postfix after a 'dot' or 'underscore'
-  probes <- sub(paste0("[", sep, "].*"), "", probes)
-  names(probes) <- probes0
+  ## strip away any prefix before a 'colon'
+  probes <- sub(".*[:]", "", probes)
+  ## strip away any postfix after a 'dot' or 'dash' (mostly isoforms)
+  probes <- sub(paste0("[",sep,"].*"), "", probes)
+  ## strip numeric prefix before a UniProt accession (e.g. '3_Q13257'),
+  ## otherwise the number is taken as ENTREZID below
+  probes <- sub("^[0-9]+_(?=[A-Z][0-9][A-Z0-9]{3}[0-9])", "", probes, perl = TRUE)
+  ## strip away anything postfix after 'underscore' if *not* refseq
+  is.refseq <- grepl("^[NXW][MRPCGTWZ]_",probes)
+  probes <- ifelse(is.refseq, probes, sub(paste0(sep2,".*"), "", probes))
+  probes <- iconv2utf8(probes)
+  names(probes) <- iconv2utf8(probes0)
   return(probes)
 }
 
@@ -244,8 +255,10 @@ getOrgDb <- function(organism, use.ah = NULL) {
   #  }
 
   message("querying AnnotationHub for '", organism, "'\n")
+  patt <- c(organism, "OrgDb")
+  patt <- gsub("[\\(\\)]",".",patt)  ## replace regex special characters
   suppressMessages({
-    ahDb <- try(AnnotationHub::query(ah, pattern = c(organism, "OrgDb")))
+    ahDb <- try(AnnotationHub::query(ah, pattern = patt))
   })
 
   if (length(ahDb) == 0 || inherits(ahDb, "try-error")) {
@@ -298,8 +311,6 @@ collapse_by_humansymbol <- function(obj, annot) {
   map.obj
 }
 
-#'
-#' 
 .map_gprofiler_id <- function(species) {
 
   if (is.null(species) || is.na(species) || !nzchar(species)) return(NULL)
@@ -427,6 +438,7 @@ detect_probetype.ANNOTHUB <- function(organism, probes, orgdb = NULL,
     keys = AnnotationDbi::keys(orgdb, "ENTREZID"),
     keytype = "ENTREZID",
     columns = intersect(c("SYMBOL", "GENENAME"), keytypes)
+    #columns = keytypes
   )
   org_symbols <- NULL
   org_genenames <- NULL

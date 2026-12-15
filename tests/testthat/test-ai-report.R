@@ -103,4 +103,105 @@ test_that(".de_gene_table leaves out group means an older PGX does not store", {
       "significant_methods", "sign_agreement")
   )
   expect_equal(up$avg_first, c("5.000", "7.000"))
+test_that("contrast groups are listed numerator-first, matching the logFC sign", {
+  samples <- paste0("s", 1:6)
+  # Numeric +1/-1 contrast ("zeta" is the numerator but sorts after "alpha")
+  num <- matrix(c(1, 1, 1, -1, -1, -1), ncol = 1,
+                dimnames = list(samples, "zeta_vs_alpha"))
+  pgx <- list(contrasts = num)
+  expect_equal(.ai_report_get(pgx, "contrast_groups", contrast = "zeta_vs_alpha"),
+               "zeta (n=3) vs alpha (n=3)")
+
+  # Label-style contrast (as stored in a pgx): resolved from the contrast name
+  lab <- matrix(c(rep("zeta", 3), rep("alpha", 3)), ncol = 1,
+                dimnames = list(samples, "zeta_vs_alpha"))
+  pgx <- list(contrasts = lab)
+  expect_equal(.ai_report_get(pgx, "contrast_groups", contrast = "zeta_vs_alpha"),
+               "zeta (n=3) vs alpha (n=3)")
+
+  # The fitted exp.matrix takes precedence over the name
+  pgx$model.parameters$exp.matrix <- matrix(
+    c(-1, -1, -1, 1, 1, 1), ncol = 1,
+    dimnames = list(samples, "zeta_vs_alpha"))
+  expect_equal(.ai_report_get(pgx, "contrast_groups", contrast = "zeta_vs_alpha"),
+               "alpha (n=3) vs zeta (n=3)")
+})
+
+test_that(".de_gene_table labels avg_first with the numerator (avg.1) group", {
+  mx <- data.frame(meta.fx = c(2, -1), meta.q = c(0.01, 0.02),
+                   avg.0 = c(1, 5), avg.1 = c(3, 4),
+                   row.names = c("A", "B"))
+  mx$fc <- matrix(c(2, -1), ncol = 1, dimnames = list(c("A", "B"), "m"))
+  mx$q <- matrix(c(0.01, 0.02), ncol = 1, dimnames = list(c("A", "B"), "m"))
+  tab <- .de_gene_table(list(), mx, "up", n = 5L)
+  # logFC > 0 means higher in the first group: avg_first must be avg.1 (3)
+  expect_equal(trimws(tab$avg_first), omicsai::omicsai_format_num(3, 3L))
+  expect_equal(trimws(tab$avg_second), omicsai::omicsai_format_num(1, 3L))
+})
+
+test_that("pgx.update_wgcna_summaries does not depend on a missing ai.ask", {
+  titles_asked <- character()
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, ...) {
+      list(MEblue = list(summary = "blue summary"),
+           MEred = list(summary = "red summary"))
+    },
+    .ai_report_run_prompt = function(bp, ai) {
+      titles_asked <<- c(titles_asked, bp$board)
+      list(report = "Short Module Title\n", prompt = "", usage = NULL)
+    }
+  )
+  pgx <- list(wgcna = list(me.genes = list(MEblue = "a", MEred = "b")))
+  out <- pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x:y"))
+
+  expect_equal(out$ai$wgcna$extras$MEblue$summary, "blue summary")
+  expect_equal(out$ai$wgcna$extras$MEblue$title, "Short Module Title")
+  expect_equal(out$ai$wgcna$extras$MEred$title, "Short Module Title")
+  expect_length(titles_asked, 2L)
+})
+
+test_that("a failing title request never discards the module summaries", {
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, ...) {
+      list(MEblue = list(summary = "blue summary"))
+    },
+    .ai_report_run_prompt = function(bp, ai) stop("provider down")
+  )
+  pgx <- list(wgcna = list(me.genes = list(MEblue = "a")))
+  out <- pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x:y"))
+
+  expect_equal(out$ai$wgcna$extras$MEblue$summary, "blue summary")
+  expect_null(out$ai$wgcna$extras$MEblue$title)
+})
+
+test_that("title failures are escalated according to ai$on_error", {
+  testthat::local_mocked_bindings(
+    .wgcna_summarize_modules = function(pgx, wgcna, ai, existing = NULL, ...) {
+      list(MEblue = list(summary = "blue summary"))
+    },
+    .ai_report_run_prompt = function(bp, ai) stop("provider down")
+  )
+  pgx <- list(wgcna = list(me.genes = list(MEblue = "a")))
+  expect_error(
+    pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x:y", on_error = "abort")),
+    "module titles failed for: MEblue"
+  )
+  expect_warning(
+    pgx.update_wgcna_summaries(pgx, ai = list(llm_model = "x:y", on_error = "warn")),
+    "module titles failed for: MEblue"
+  )
+})
+
+test_that(".wgcna_ask_title returns the first non-empty line and rejects empty text", {
+  run <- function(txt) {
+    testthat::local_mocked_bindings(
+      .ai_report_run_prompt = function(bp, ai) list(report = txt, prompt = "", usage = NULL)
+    )
+    .wgcna_ask_title("q", list())
+  }
+  expect_equal(run("\n## Immune response\nextra explanation"), "Immune response")
+  expect_equal(run("*Lipid metabolism*"), "Lipid metabolism")
+  expect_error(run(character(0)), "empty title")
+  expect_error(run(NULL), "empty title")
+  expect_error(run("  \n "), "empty title")
 })
