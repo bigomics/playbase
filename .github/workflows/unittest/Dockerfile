@@ -44,11 +44,6 @@ RUN --mount=type=secret,id=gh_pat \
     GITHUB_PAT=$(cat /run/secrets/gh_pat) \
     Rscript -e "remotes::install_github('bigomics/playbase.preprocess', upgrade = 'never'); if (!requireNamespace('playbase.preprocess', quietly = TRUE)) stop('playbase.preprocess failed to install')"
 
-## TEMPORARY: hpgsea is not yet in the base image, but playbase now
-## Imports it. Remove once bigomics/omicsplayground:devel ships it
-## (see AGENTS.md).
-RUN Rscript -e "if (!requireNamespace('hpgsea', quietly = TRUE)) remotes::install_url('https://github.com/pnnl/hpgsea/archive/HEAD.zip')"
-
 RUN set -e && \
     R CMD INSTALL /playbase
 
