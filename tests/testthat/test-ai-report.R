@@ -102,7 +102,8 @@ test_that(".de_gene_table leaves out group means an older PGX does not store", {
     c("gene", "annotation", "logFC", "q", "avg_first", "avg_second",
       "significant_methods", "sign_agreement")
   )
-  expect_equal(up$avg_first, c("5.000", "7.000"))
+  # avg_first is the numerator (avg.1) group, matching .de_gene_table's logFC convention
+  expect_equal(up$avg_first, c("6.500", "7.400"))
 test_that("contrast groups are listed numerator-first, matching the logFC sign", {
   samples <- paste0("s", 1:6)
   # Numeric +1/-1 contrast ("zeta" is the numerator but sorts after "alpha")
