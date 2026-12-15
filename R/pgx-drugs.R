@@ -84,7 +84,10 @@ pgx.computeDrugEnrichment <- function(pgx, X = NULL, xdrugs = NULL,
     message("[pgx.computeDrugEnrichment] creating MoA annotation")
     ##is.l1000 <- grepl("activity|drug|ChemPert", f, ignore.case = TRUE)
     l1000_info <- playdata::L1000_REPURPOSING_DRUGS
-    is.l1000 <- mean(rownames(enr$X) %in% l1000_info$pert_iname) > 0.20
+    ## rownames(enr$X) may carry a "drug@profile" prefix (see the colnames(X)
+    ## disambiguation above); strip it before matching against pert_iname.
+    prof <- sub("[@_].*", "", rownames(enr$X))
+    is.l1000 <- mean(prof %in% l1000_info$pert_iname) > 0.20
     if (is.l1000) {
       drug_info <- l1000_info
       drug_info$drug <- drug_info$pert_iname
