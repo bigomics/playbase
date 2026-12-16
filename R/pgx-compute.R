@@ -556,15 +556,23 @@ pgx.createPGX <- function(counts,
   pgx$probe_type <- probe_type
 
   message("[createPGX] annotating genes")
-  pgx$genes <- playbase.annotation::pgx.annotate(
+  annot <- playbase.annotation::pgx.annotate(
     organism = pgx$organism,
     probes = rownames(pgx$counts),
     datatype = pipeline_datatype,
     meth_type = meth_type,
     probetype = pgx$probe_type,
-    ortholog_species = pgx$ortholog_species,    
+    ortholog_species = pgx$ortholog_species,
     annot_table = annot_table
-  )$genes
+  )
+  pgx$genes <- annot$genes
+  ## "No organism" locus tags that pin a curated genome are annotated as its
+  ## species: keep that species so gene sets and tests follow it.
+  pinned <- annot$organism %||% pgx$organism
+  if (identical(pgx$organism, "No organism") && !pinned %in% c("No organism", "Bacteria (other)")) {
+    message("[createPGX] organism pinned from the locus tags: ", pinned)
+    pgx$organism <- pinned
+  }
   pgx$versions$annotation_source <- attr(pgx$genes, "annotation_source") %||%
     (if (is.null(annot_table)) "cascade" else "annot_table_merged")
 
