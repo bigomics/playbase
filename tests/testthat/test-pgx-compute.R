@@ -28,7 +28,8 @@ create_test_pgx <- function(
   options = list(),
   filter.genes = FALSE,
   prune.samples = FALSE,
-  batch.correct.method = "no_batch_correct"
+  batch.correct.method = "no_batch_correct",
+  organism = "No organism"
 ) {
   defaults <- list(
     normalize = FALSE,
@@ -40,7 +41,7 @@ create_test_pgx <- function(
     counts = fixture$counts,
     samples = fixture$samples,
     contrasts = fixture$contrasts,
-    organism = "No organism",
+    organism = organism,
     datatype = "RNA-seq",
     preprocess = utils::modifyList(defaults, options),
     batch.correct.method = batch.correct.method,
@@ -281,6 +282,41 @@ test_that("single-cell construction remains independent of the leaf", {
   ))
 
   expect_identical(pgx, list(route = "single-cell"))
+})
+
+## The annotation of the synthetic ids, reported as `organism`: stands in for
+## a locus-tag upload whose genome pin names that species (or none).
+mock_annotate_organism <- function(organism) {
+  original <- playbase.annotation::pgx.annotate
+  local_mocked_bindings(
+    pgx.annotate = function(...) {
+      res <- original(...)
+      res$organism <- organism
+      res
+    },
+    .package = "playbase.annotation",
+    .env = parent.frame()
+  )
+}
+
+test_that("a No organism upload keeps the species its genome pin names", {
+  mock_annotate_organism("Pseudomonas aeruginosa")
+  pgx <- create_test_pgx(make_pgx_fixture())
+  expect_identical(pgx$organism, "Pseudomonas aeruginosa")
+})
+
+test_that("a No organism upload without a species pin stays No organism", {
+  for (unpinned in c("No organism", "Bacteria (other)")) {
+    mock_annotate_organism(unpinned)
+    pgx <- create_test_pgx(make_pgx_fixture())
+    expect_identical(pgx$organism, "No organism")
+  }
+})
+
+test_that("an explicit organism is never replaced by the annotation's", {
+  mock_annotate_organism("Pseudomonas aeruginosa")
+  pgx <- create_test_pgx(make_pgx_fixture(), organism = "Escherichia coli")
+  expect_identical(pgx$organism, "Escherichia coli")
 })
 
 test_that("pgx.createPGX preserves counts and persists final metadata", {
