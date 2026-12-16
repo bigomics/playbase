@@ -17,11 +17,17 @@
 #' @param mc.cores The number of CPU cores to use for parallel computing.
 #' @param batch.correct Logical indicating whether to correct for batch effects.
 #' @param fisher.pad Logical. If \code{TRUE} (default), fisher pads the up and
-#'   down hit lists to the top 100 features by logFC and needs 3 hits in both
-#'   lists. Set \code{FALSE} for small panels (metabolomics, lipidomics), where
-#'   100 per direction is most of the panel: no padding, each direction is
-#'   tested on its own (Bonferroni x2 for keeping the better one), and a
-#'   measured set with no hits gets p = 1 instead of NA.
+#'   down hit lists to the top \code{fisher.npad} features by logFC and needs 3
+#'   hits in both lists. Set \code{FALSE} for small panels (metabolomics,
+#'   lipidomics), where 100 per direction is most of the panel: no padding,
+#'   each direction is tested on its own (Bonferroni x2 for keeping the
+#'   better one), and a measured set with no hits gets p = 1 instead of NA.
+#' @param fisher.npad Features to pad each hit list to when
+#'   \code{fisher.pad} is TRUE. \code{NULL} (default) uses 20% of the measured
+#'   features, capped at 100: a full 100 from 500 features up, as before, and a
+#'   shorter top-hit list on smaller panels, where 100 per direction is most
+#'   of the panel. A panel below 20 features pads to the whole panel, and a
+#'   contrast that measures fewer features pads to what it measured.
 #'
 #' @return A list containing the results of the gene set enrichment analyses for each method.
 #'
@@ -36,7 +42,8 @@ gset.fitContrastsWithAllMethods <- function(gmt,
                                             mc.cores = NULL,
                                             use.replaid = FALSE,
                                             batch.correct = TRUE,
-                                            fisher.pad = TRUE) {
+                                            fisher.pad = TRUE,
+                                            fisher.npad = NULL) {
   ALL.GENESET.METHODS <- c(
     "fisher", "ssgsea", "gsva", "spearman", "camera", "fry", "fgsea",
     "globaltest"
@@ -80,6 +87,17 @@ gset.fitContrastsWithAllMethods <- function(gmt,
   gg <- intersect(rownames(G), rownames(X))
   G <- G[gg, names(gmt), drop = FALSE]
   X <- X[gg, , drop = FALSE]
+
+  ## Pad each fisher hit list to 20% of the measured features, up to the
+  ## familiar 100. A fixed 100 is 0.5% of an RNA-seq panel, but half of a
+  ## 430-metabolite panel and more than an Olink Target 96 panel: on 500
+  ## features and up nothing changes, below that the top hits are a shorter
+  ## list, and on a panel below 20 features every feature is a hit.
+  if (is.null(fisher.npad)) {
+    nfeat <- nrow(X)
+    fisher.npad <- nfeat
+    if (nfeat >= 20) fisher.npad <- min(100, ceiling(0.20 * nfeat))
+  }
 
   ## --------------------------------------------------------------
   ## Fit single-sample methods: GSVA, ssGSEA, spearman
@@ -247,14 +265,17 @@ gset.fitContrastsWithAllMethods <- function(gmt,
       genes.up <- rownames(limma0)[which.up]
       genes.dn <- rownames(limma0)[which.dn]
 
-      ## Always take at least first 100.. (HACK??!!!)
-      if (fisher.pad && length(genes.dn) < 100) {
+      ## Always take at least the strongest npad.. (HACK??!!!). limma0 can
+      ## hold fewer features than the panel when the model is reduced, so the
+      ## floor is capped by what this contrast measured.
+      npad <- min(fisher.npad, nrow(limma0))
+      if (fisher.pad && length(genes.dn) < npad) {
         genes.dn0 <- rownames(limma0)[order(limma0[, "logFC"])]
-        genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), 100)
+        genes.dn <- utils::head(unique(c(genes.dn, genes.dn0)), npad)
       }
-      if (fisher.pad && length(genes.up) < 100) {
+      if (fisher.pad && length(genes.up) < npad) {
         genes.up0 <- rownames(limma0)[order(-limma0[, "logFC"])]
-        genes.up <- utils::head(unique(c(genes.up, genes.up0)), 100)
+        genes.up <- utils::head(unique(c(genes.up, genes.up0)), npad)
       }
 
       tt <- system.time({
