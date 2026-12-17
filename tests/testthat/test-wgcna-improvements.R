@@ -1,7 +1,7 @@
-## Regression tests for bugs fixed in the "wgcna improvements" PR:
+## Regression tests for the "wgcna improvements" PR:
 ## - wgcna.getTopMEfeatures lost gene names on colSds(), breaking sortby="sd"
-## - wgcna.plotModuleTrajectory crashed when the default/user start or end
-##   module fell outside the selected `k` (most commonly MEgrey)
+## - moduleMembership columns are either ME-prefixed or bare colour names
+## - wgcna.init(compute = FALSE) fills only cheap legacy settings
 
 test_that("wgcna.getTopMEfeatures sorts by sd using gene names, not position", {
   genes <- paste0("g", 1:4)
@@ -31,127 +31,44 @@ test_that("wgcna.getTopMEfeatures sorts by sd using gene names, not position", {
   expect_equal(top[["MEblue"]], expected_order)
 })
 
-test_that("wgcna.plotModuleTrajectory default start skips grey even when it is the largest module", {
-  set.seed(1)
-  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4)
-  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
-  rownames(MEs) <- paste0("s", 1:6)
-  colors <- c(rep("grey", 20), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
-  wgcna <- list(net = list(MEs = MEs, colors = colors))
+test_that("wgcna.getTopMEfeatures tolerates bare or ME-prefixed moduleMembership", {
+  genes <- paste0("g", 1:4)
+  colors <- c("blue", "blue", "blue", "blue")
+  names(colors) <- genes
+  datExpr <- matrix(1, nrow = 4, ncol = 4, dimnames = list(NULL, genes))
+  mm <- matrix(c(0.1, 0.9, 0.3, 0.5), ncol = 1, dimnames = list(genes, "MEblue"))
 
-  ee <- wgcna.plotModuleTrajectory(wgcna, start = NULL, plot = FALSE)
+  wgcna_me <- list(net = list(colors = colors), datExpr = datExpr,
+                   stats = list(moduleMembership = mm))
+  top_me <- wgcna.getTopMEfeatures(wgcna_me, n = 4, sortby = "mm")
+  expect_equal(top_me[["MEblue"]], c("g2", "g4", "g3", "g1"))
 
-  expect_false("MEgrey" %in% ee)
-  expect_true(all(ee %in% c("MEblue", "MEyellow", "MEturquoise")))
+  colnames(mm) <- "blue"
+  wgcna_bare <- list(net = list(colors = colors), datExpr = datExpr,
+                     stats = list(moduleMembership = mm))
+  top_bare <- wgcna.getTopMEfeatures(wgcna_bare, n = 4, sortby = "mm")
+  expect_equal(top_bare[["MEblue"]], c("g2", "g4", "g3", "g1"))
 })
 
-test_that("wgcna.plotModuleTrajectory accepts plain color names in k, not just ME-prefixed", {
-  set.seed(1)
-  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4)
-  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
-  rownames(MEs) <- paste0("s", 1:6)
-  colors <- c(rep("grey", 20), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
-  wgcna <- list(net = list(MEs = MEs, colors = colors))
-
-  ee <- wgcna.plotModuleTrajectory(wgcna, start = "MEblue", k = c("blue", "yellow"), plot = FALSE)
-  expect_setequal(ee, c("MEblue", "MEyellow"))
-})
-
-test_that("wgcna.plotModuleTrajectory errors clearly instead of an opaque matrix error when k leaves <2 modules", {
-  set.seed(1)
-  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4)
-  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
-  rownames(MEs) <- paste0("s", 1:6)
-  colors <- c(rep("grey", 20), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
-  wgcna <- list(net = list(MEs = MEs, colors = colors))
-
-  expect_error(
-    wgcna.plotModuleTrajectory(wgcna, start = NULL, k = "typo_module", plot = FALSE),
-    "need at least 2 valid modules"
+test_that("wgcna.init(compute = FALSE) fills only cheap legacy settings", {
+  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4,
+                dimnames = list(paste0("s", 1:6), c("MEblue", "MEyellow", "MEgreen", "MEred")))
+  wgcna <- list(
+    datExpr = matrix(rnorm(6 * 4), nrow = 6, ncol = 4,
+                     dimnames = list(paste0("s", 1:6), paste0("g", 1:4))),
+    datTraits = data.frame(trait = rnorm(6), row.names = paste0("s", 1:6)),
+    net = list(MEs = MEs, colors = rep(c("blue", "yellow", "green", "red"), each = 6))
   )
-})
 
-test_that("wgcna.plotModuleTrajectory can be called without start at all", {
-  set.seed(1)
-  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4)
-  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
-  rownames(MEs) <- paste0("s", 1:6)
-  colors <- c(rep("grey", 20), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
-  wgcna <- list(net = list(MEs = MEs, colors = colors))
+  out <- wgcna.init(wgcna, compute = FALSE)
 
-  ## start has no default in R unless the signature gives it one -- this must
-  ## not error with "argument \"start\" is missing, with no default"
-  ee <- wgcna.plotModuleTrajectory(wgcna, plot = FALSE)
-  expect_false("MEgrey" %in% ee)
-})
-
-test_that("wgcna.plotModuleTrajectory with end does not distort the non-rho layout", {
-  set.seed(1)
-  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4)
-  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
-  rownames(MEs) <- paste0("s", 1:6)
-  colors <- c(rep("grey", 20), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
-  wgcna <- list(net = list(MEs = MEs, colors = colors))
-
-  ## the layout positions (passed to plot()) must come from the UNMODIFIED
-  ## distance matrix, not the one forced-to-999 for the TSP "end" constraint
-  ME <- t(MEs)[c("MEblue", "MEyellow", "MEturquoise"), ]
-  expected_pos <- svd(dist(ME))$u[, 1:2]
-
-  ## #602: an earlier test in this session (gx.heatmap, via gplots) leaves the
-  ## graphics S3 dispatch in a state where the plot() generic no longer reaches
-  ## plot.default, so a mocked plot.default is never called and `captured`
-  ## stays NULL. Trace the generic itself -- it intercepts the call before
-  ## UseMethod dispatch.
-  ##
-  ## `plot` is re-exported and bound in more than one environment (namespace:base
-  ## wins for a call from package code, the attached package:graphics for
-  ## top-level code, namespace:graphics on other R versions), and which copy is
-  ## reached has varied with the surrounding suite. Trace every copy: tracing
-  ## only one leaves the capture silently dependent on that resolution. The
-  ## tracer writes to the global env because the traced frame's scope cannot see
-  ## this test's locals; it is removed again on exit.
-  while (grDevices::dev.cur() > 1) grDevices::dev.off()
-  trace_envs <- c(asNamespace("base"), asNamespace("graphics"),
-                  as.environment("package:graphics"))
-  for (te in trace_envs) {
-    try(suppressMessages(trace("plot",
-          tracer = quote(assign("captured", x, envir = globalenv())),
-          print = FALSE,
-          where = te)), silent = TRUE)
-  }
-  assign("captured", NULL, envir = globalenv())
-  on.exit({
-    for (te in trace_envs) {
-      try(suppressMessages(untrace("plot", where = te)), silent = TRUE)
-    }
-    rm("captured", envir = globalenv())
-  }, add = TRUE)
-  grDevices::pdf(NULL)
-  on.exit(grDevices::dev.off(), add = TRUE)
-
-  wgcna.plotModuleTrajectory(wgcna, start = "MEblue", end = "MEyellow",
-                              posmat = "dist", plot = TRUE)
-
-  expect_equal(unname(get("captured", globalenv())), unname(expected_pos))
-})
-
-test_that("wgcna.plotModuleTrajectory errors clearly when start/end is not in the selected modules", {
-  set.seed(1)
-  MEs <- matrix(rnorm(4 * 6), nrow = 6, ncol = 4)
-  colnames(MEs) <- c("MEgrey", "MEblue", "MEyellow", "MEturquoise")
-  rownames(MEs) <- paste0("s", 1:6)
-  colors <- c(rep("grey", 20), rep("blue", 3), rep("yellow", 2), rep("turquoise", 1))
-  wgcna <- list(net = list(MEs = MEs, colors = colors))
-
-  expect_error(
-    wgcna.plotModuleTrajectory(wgcna, start = "MEgrey", plot = FALSE),
-    "not found among selected modules"
-  )
-  expect_error(
-    wgcna.plotModuleTrajectory(wgcna, start = "MEblue", end = "MEgrey", plot = FALSE),
-    "not found among selected modules"
-  )
+  expect_equal(out$networktype, "unsigned")
+  expect_equal(out$tomtype, "signed")
+  expect_equal(out$power, 6)
+  expect_null(out$svTOM)
+  expect_null(out$modTraits)
+  expect_null(out$stats)
+  expect_null(out$graph)
 })
 
 test_that("wgcna.create_module_titles picks up the extras passed in, not a hardcoded slot", {

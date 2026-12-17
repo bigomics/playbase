@@ -33,8 +33,8 @@ test_that("forwarders hand peptide-level proteomics on as proteomics", {
     .package = "playbase.annotation"
   )
   for (dt in c("proteomics-peptide-level", "proteomics")) {
-    getProbeAnnotation("Human", "P04637", datatype = dt)
-    detect_probetype("Human", "P04637", datatype = dt)
+    playbase::getProbeAnnotation("Human", "P04637", datatype = dt)
+    playbase::detect_probetype("Human", "P04637", datatype = dt)
   }
   expect_identical(seen, rep("proteomics", 4))
 })

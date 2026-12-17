@@ -1164,14 +1164,16 @@ pgx.add_GMT <- function(pgx,
                         custom.geneset = NULL,
                         max.genesets = 20000,
                         include_default_gmt = TRUE,
-                        include_iea = TRUE, species_go = NULL) {
+                        include_iea = TRUE, species_go = NULL,
+                        selection = NULL) {
   playbase.annotation::pgx.addGMT(
     pgx = pgx,
     custom.geneset = custom.geneset,
     max.genesets = max.genesets,
     include_default_gmt = include_default_gmt,
     include_iea = include_iea,
-    species_go = species_go
+    species_go = species_go,
+    selection = selection
   )
 }
 

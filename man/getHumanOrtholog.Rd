@@ -9,7 +9,7 @@
 getHumanOrtholog(
   organism,
   symbols,
-  ortho.methods = c("homologene", "gprofiler", "babelgene", "gprofiler2", "uppercase"),
+  ortho.methods = c("homologene", "gprofiler", "babelgene", "gprofiler2"),
   verbose = 1
 )
 }

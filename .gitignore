@@ -87,7 +87,8 @@ vignettes/*.pdf
 Renviron
 Renviron.site
 .Rprofile
-#Rprofile
+Rprofile
+!dev/Rprofile
 
 # pkgdown site
 docs/

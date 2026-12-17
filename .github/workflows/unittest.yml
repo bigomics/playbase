@@ -39,13 +39,17 @@ jobs:
           git push
       -
         name: Update documentation
+        env:
+          GITHUB_PAT: ${{ secrets.GH_PAT }}
         run: |
           ## devtools is already in the image; installing it from CRAN on every
           ## run made this step network-bound and it has hung the job (an
           ## orphaned worker left the run "in progress" with no process alive).
+          ## The base image lacks the private Remotes packages (annotation,
+          ## preprocess) that DESCRIPTION now imports, so install them first.
           ## The timeout turns any future stall into a failure, not a hang.
-          timeout 600 docker run --rm --pull=always -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
-            Rscript -e "devtools::document()"
+          timeout 900 docker run --rm --pull=always -e GITHUB_PAT -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
+            Rscript -e "for (repo in c('bigomics/playbase.annotation', 'bigomics/playbase.preprocess', 'bigomics/playbase.ingest')) { remotes::install_github(repo, dependencies = FALSE, upgrade = 'never'); pkg <- sub('.*/', '', repo); if (!requireNamespace(pkg, quietly = TRUE)) stop(pkg, ' failed to install') }; devtools::document()"
       -
         name: Commit updated documentation
         run: |

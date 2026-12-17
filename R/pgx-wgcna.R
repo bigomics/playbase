@@ -351,9 +351,13 @@ wgcna.create_lasagna_model <- function(wgcna, layers = NULL) {
 #' Init/update function. Update older version of wgcna results object.
 #'
 #' @param annot Unused, kept for backward compatibility with older callers.
+#' @param compute If FALSE, only fill in missing legacy settings and skip the
+#'   expensive derived objects (svTOM, modTraits, stats, graph). Used when
+#'   loading older objects, which should not rebuild a TOM.
 #'
 #' @export
-wgcna.init <- function(wgcna, annot = NULL, sv.tom = 40, progress = NULL) {
+wgcna.init <- function(wgcna, annot = NULL, sv.tom = 40, progress = NULL,
+                       compute = TRUE) {
   if(is.null(wgcna)) return(NULL)
   is.multi <- ("layers" %in% names(wgcna))
 
@@ -364,7 +368,7 @@ wgcna.init <- function(wgcna, annot = NULL, sv.tom = 40, progress = NULL) {
     if (is.null(wgcna$power)) wgcna$power <- 6
   }
 
-  if (!is.multi && is.null(wgcna$svTOM)) {
+  if (isTRUE(compute) && !is.multi && is.null(wgcna$svTOM)) {
     message("[wgcna.init] computing reduced svTOM")
     ## sv.tom <- ceiling(min(sv.tom,dim(datExpr)/2))
     if (!is.null(progress)) progress$inc(0.1, "computing reduced svTOM...")
@@ -384,11 +388,11 @@ wgcna.init <- function(wgcna, annot = NULL, sv.tom = 40, progress = NULL) {
     remove(TOM)
   }
 
-  if (is.null(wgcna$modTraits) && !is.multi) {
+  if (isTRUE(compute) && is.null(wgcna$modTraits) && !is.multi) {
     wgcna$modTraits <- cor(wgcna$net$MEs, wgcna$datTraits)
   }
 
-  if (is.null(wgcna$stats)) {
+  if (isTRUE(compute) && is.null(wgcna$stats)) {
     is.single <- all(c("net","datExpr","datTraits","svTOM") %in% names(wgcna)) 
     is.mox <- all(c("layers") %in% names(wgcna))
     if(is.single) {
@@ -405,7 +409,7 @@ wgcna.init <- function(wgcna, annot = NULL, sv.tom = 40, progress = NULL) {
     }
   }
 
-  if (is.null(wgcna$graph)) {
+  if (isTRUE(compute) && is.null(wgcna$graph)) {
     message("[wgcna.init] computing graph...")
     if (!is.null(progress)) progress$inc(0.1, "computing graph...")
     wgcna$lasagna <- wgcna.create_lasagna_model(wgcna)
@@ -1264,7 +1268,12 @@ wgcna.getTopMEfeatures <- function(wgcna, n=10, k=NULL, sortby="mm") {
   for(e in ordME) {
     ff <- names(cc)[which(cc == e)]
     if(sortby == "mm") {
-      ii <- order(-M[ff, sub("^ME", "", e)])
+      col <- if (e %in% colnames(M)) e else sub("^ME", "", e)
+      if (!col %in% colnames(M)) {
+        message("[wgcna.getTopMEfeatures] missing module '", e, "' in moduleMembership")
+        next
+      }
+      ii <- order(-M[ff, col])
     } else {
       ii <- order(-sdx[ff])
     }
