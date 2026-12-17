@@ -558,15 +558,23 @@ pgx.createPGX <- function(counts,
   pgx$genes <- NULL
 
   message("[createPGX] annotating genes")
-  pgx$genes <- playbase.annotation::pgx.annotate(
+  annot <- playbase.annotation::pgx.annotate(
     organism = pgx$organism,
     probes = rownames(pgx$counts),
     datatype = pipeline_datatype,
     meth_type = meth_type,
     probetype = pgx$probe_type,
-    ortholog_species = pgx$ortholog_species,    
+    ortholog_species = pgx$ortholog_species,
     annot_table = annot_table
-  )$genes
+  )
+  pgx$genes <- annot$genes
+  ## "No organism" locus tags that pin a curated genome are annotated as its
+  ## species: keep that species so gene sets and tests follow it.
+  pinned <- annot$organism %||% pgx$organism
+  if (identical(pgx$organism, "No organism") && !pinned %in% c("No organism", "Bacteria (other)")) {
+    message("[createPGX] organism pinned from the locus tags: ", pinned)
+    pgx$organism <- pinned
+  }
   pgx$versions$annotation_source <- attr(pgx$genes, "annotation_source") %||%
     (if (is.null(annot_table)) "cascade" else "annot_table_merged")
 
@@ -588,9 +596,13 @@ pgx.createPGX <- function(counts,
     if (length(kk) > 0) {
       feature.lengths <- as.character(pgx$genes[, kk[1]])
     }
-    for (i in 1:nrow(pgx$genes)) {
-      pgx$genes[i, hh[1]] <- reorder_uniprots(pgx$genes[i, hh[1]], feature.lengths[i])$feature
+    ## On a plain vector: assigning data.frame cells one by one copies the
+    ## table each time, which took over an hour on an EPIC methylation array.
+    uniprot <- pgx$genes[[hh[1]]]
+    for (i in seq_along(uniprot)) {
+      uniprot[i] <- reorder_uniprots(uniprot[i], feature.lengths[i])$feature
     }
+    pgx$genes[[hh[1]]] <- uniprot
   }
 
   if (is.null(pgx$genes)) {
