@@ -80,6 +80,9 @@ jobs:
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Allow OpenCodeReview npm postinstall
+        if: steps.cap.outputs.skip != 'true'
+        run: npm config set allow-scripts=@alibaba-group/open-code-review --location=user
       - name: OCR review
         id: ocr
         if: steps.cap.outputs.skip != 'true'
