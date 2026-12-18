@@ -464,7 +464,8 @@ pgx.createPGX <- function(counts,
     newnames <- make_unique(newnames)
     rownames(X) <- newnames[xrows]
     if (!is.null(annot_table)) {
-      pos.col <- grep("site|position|phosho", colnames(annot_table), ignore.case = TRUE)
+      rownames(annot_table) <- newnames
+      pos.col <- grep("site|position|phospho", colnames(annot_table), ignore.case = TRUE)
       phosphosite <- sub(".*_|[.].*", "", newnames)
       if (length(pos.col)) {
         i <- pos.col[1]
@@ -525,6 +526,7 @@ pgx.createPGX <- function(counts,
     rownames(X) <- reordered[xrows]
   }
   settings$preprocess <- preprocess.metadata
+  if (!is.null(annot_table)) rownames(annot_table) <- rownames(counts)
 
   pgx <- list(
     name = name,
@@ -534,6 +536,7 @@ pgx.createPGX <- function(counts,
     creator = creator,
     datatype = datatype,
     datatype_subtype = datatype_subtype,
+    probe_type = probe_type,
     description = description,
     metadata = metadata,
     ortholog_species = ortholog_species,
@@ -553,7 +556,6 @@ pgx.createPGX <- function(counts,
 
   ## Create gene annotation table
   pgx$genes <- NULL
-  pgx$probe_type <- probe_type
 
   message("[createPGX] annotating genes")
   annot <- playbase.annotation::pgx.annotate(
@@ -616,7 +618,7 @@ pgx.createPGX <- function(counts,
     dbg("[pgx.createPGX] WARNING! all symbol NA. copying rownames as symbol")
     pgx$genes$symbol <- gsub(".*:|[.].*", "", rownames(pgx$genes))
   }
-
+  
   ## -------------------------------------------------------------------
   ## Filter the analysis rows while retaining the source counts and alignment.
   if (filter.genes) {
@@ -636,7 +638,7 @@ pgx.createPGX <- function(counts,
       keep.x
     )
   }
-
+  
   ## -------------------------------------------------------------------
   ## Filter genes
   ## -------------------------------------------------------------------
@@ -699,7 +701,7 @@ pgx.createPGX <- function(counts,
       }
     }
   }
-
+  
   ## -------------------------------------------------------------------
   ## collapse probe-IDs to gene symbol and aggregate duplicates
   ## -------------------------------------------------------------------
@@ -734,7 +736,7 @@ pgx.createPGX <- function(counts,
   pgx <- compute_cellcycle_gender(pgx)
 
   ## -------------------------------------------------------------------
-  ## Add GMT
+  ## Infer cell cycle/gender here (before any batchcorrection)
   ## -------------------------------------------------------------------
   ## If no organism, no custom annotation table and no custom geneset,
   ## then create empty GMT
@@ -1033,8 +1035,10 @@ pgx.computePGX <- function(pgx,
     progress$inc(0.2, detail = "testing gene sets")
   }
 
-  if ((pgx$organism != "No organism" && !is.null(pgx$GMT) && nrow(pgx$GMT) > 0) ||
-    (pgx$organism == "No organism" && !is.null(custom.geneset$gmt))) {
+  # organism can be a vector (multi-species); && on length>1 conditions errors
+  c1 <- any(pgx$organism != "No organism") && !is.null(pgx$GMT) && nrow(pgx$GMT) > 0
+  c2 <- any(pgx$organism == "No organism") && !is.null(custom.geneset$gmt)
+  if (c1 || c2) {
     message("[pgx.computePGX] testing genesets...")
 
     pgx <- compute_testGenesets(
@@ -1172,16 +1176,19 @@ pgx.add_GMT <- function(pgx,
                         custom.geneset = NULL,
                         max.genesets = 20000,
                         include_default_gmt = TRUE,
-                        include_iea = TRUE, species_go = NULL) {
+                        include_iea = TRUE, species_go = NULL,
+                        selection = NULL) {
   playbase.annotation::pgx.addGMT(
     pgx = pgx,
     custom.geneset = custom.geneset,
     max.genesets = max.genesets,
     include_default_gmt = include_default_gmt,
     include_iea = include_iea,
-    species_go = species_go
+    species_go = species_go,
+    selection = selection
   )
 }
+
 
 
 ## ----------------------------------------------------------------------

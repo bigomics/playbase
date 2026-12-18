@@ -70,7 +70,10 @@ first rows are the consensus panel):
   frequency, rank_median, rank_iqr_lo, rank_iqr_hi; index per column.}
 \item{cv}{\code{NULL} unless \code{validate}: folds, repeats, n_perm,
   k_grid, null_k (the null's panel size), positive_class, and data frames
-  auc, roc (two classes only), confusion (integer mean counts per repeat,
+  auc (macro one-vs-rest beyond two classes), auc_class (one-vs-rest AUC
+  per class; two classes: the positive class), roc (method, k, class, fpr,
+  tpr: one-vs-rest curve per class, plus the macro average as class
+  \code{NA} beyond two classes), confusion (integer mean counts per repeat,
   each row adding up to its class size), metrics and null.}
 \item{single_auc}{data frame of feature, all-sample AUC and the class the
   feature is highest in (descriptive, not validated).}

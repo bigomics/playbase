@@ -163,16 +163,54 @@
   colnames(cm %||% matrix(nrow = 0L, ncol = 0L))
 }
 
+# Order the group labels of one contrast so the first one is the numerator
+# (positive logFC side) and the second the reference. A plain table()/split()
+# sorts alphabetically, which silently flips "A vs B" whenever A sorts after B
+# and so contradicts the sign of the logFC the report presents.
+#
+# Resolution order: (1) the fitted exp.matrix (+1 samples = first group),
+# (2) the contrast name convention "<first>_vs_<second>" used by
+# contrastAsLabels(), (3) alphabetical as a last resort.
+.ai_report_contrast_group_order <- function(pgx, contrast, labels) {
+  groups <- unique(labels[!is.na(labels) & nzchar(labels)])
+  if (length(groups) < 2L) return(groups)
+
+  first <- NULL
+  em <- pgx$model.parameters$exp.matrix
+  if (!is.null(em) && contrast %in% colnames(em)) {
+    pos <- names(which(em[, contrast] > 0))
+    pos <- labels[names(labels) %in% pos]
+    pos <- pos[!is.na(pos) & nzchar(pos)]
+    if (length(pos)) first <- names(which.max(table(pos)))
+  }
+  if (is.null(first)) {
+    cand <- gsub(".*[:]|_vs_.*", "", contrast)
+    if (cand %in% groups) first <- cand
+  }
+  if (is.null(first)) return(sort(groups))
+  c(first, sort(setdiff(groups, first)))
+}
+
+# Sample labels of one contrast as a named character vector (names = samples);
+# numeric -1/0/1 contrast columns are converted with contrastAsLabels().
+.ai_report_contrast_labels <- function(pgx, contrast) {
+  m <- pgx$contrasts[, contrast, drop = FALSE]
+  labels <- as.character(contrastAsLabels(m)[, 1])
+  names(labels) <- rownames(m)
+  labels
+}
+
 .ai_report_get_contrast_groups <- function(pgx, contrast) {
   if (is.null(contrast) || is.null(pgx$contrasts) ||
       !contrast %in% colnames(pgx$contrasts)) {
     return("-")
   }
-  values <- pgx$contrasts[, contrast]
-  values <- values[!is.na(values) & nzchar(values)]
-  tab <- table(values)
+  labels <- .ai_report_contrast_labels(pgx, contrast)
+  labels <- labels[!is.na(labels) & nzchar(labels)]
+  tab <- table(labels)
   if (!length(tab)) return("-")
-  paste0(names(tab), " (n=", as.integer(tab), ")", collapse = " vs ")
+  grp <- .ai_report_contrast_group_order(pgx, contrast, labels)
+  paste0(grp, " (n=", as.integer(tab[grp]), ")", collapse = " vs ")
 }
 
 .ai_report_get_contrast_context <- function(pgx, contrast, max_levels = 8L) {
@@ -181,7 +219,7 @@
     return("-")
   }
 
-  labels <- pgx$contrasts[, contrast]
+  labels <- .ai_report_contrast_labels(pgx, contrast)
   keep <- !is.na(labels) & nzchar(labels)
   labels <- labels[keep]
   samples_all <- pgx$samples %||% data.frame()
@@ -198,6 +236,7 @@
   if (!length(variables)) return("-")
 
   groups <- split(seq_along(labels), labels)
+  groups <- groups[.ai_report_contrast_group_order(pgx, contrast, labels)]
   parts <- vapply(names(groups), function(group) {
     idx <- groups[[group]]
     values <- vapply(variables, function(variable) {

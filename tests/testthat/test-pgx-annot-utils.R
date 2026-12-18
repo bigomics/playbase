@@ -29,3 +29,20 @@ test_that("missing optional Pf OrgDb reports the existing unsupported result", {
     expect_identical(queried, c("Plasmodium falciparum", "OrgDb"))
   }
 })
+
+test_that(".clean_probe_names strips numeric prefix before UniProt accession", {
+  probes <- c("3_Q13257", "1_A0A075B6H7", "Q9Y2S6;3_A0A024R1R8", "7157_at", "NM_000546", "P04637-2")
+  expected <- c("Q13257", "A0A075B6H7", "Q9Y2S6", "7157", "NM_000546", "P04637")
+  expect_equal(unname(playbase:::.clean_probe_names(probes)), expected)
+})
+
+test_that("normalizeOrganism maps all fleet aliases to canonical scientific names", {
+  aliases <- c("Human", "human", "Homo sapiens", "Mouse", "mouse", "Mus musculus",
+    "Rat", "rat", "Rattus norvegicus")
+  expected <- c(rep("Homo sapiens", 3), rep("Mus musculus", 3), rep("Rattus norvegicus", 3))
+  ## normalizeOrganism() is scalar: callers reduce per-element where they
+  ## need a single decision over a vector of organism aliases.
+  expect_equal(unname(vapply(aliases, normalizeOrganism, character(1))), expected)
+  expect_true(is.na(normalizeOrganism(NA_character_)))
+  expect_null(normalizeOrganism(NULL))
+})

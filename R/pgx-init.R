@@ -380,6 +380,20 @@ pgx.initialize <- function(pgx, progress=NULL) {
     }
     pgx <- pgx.update_drugs_results(pgx)
   }
+
+  if(!is.null(pgx$wgcna)) {
+    message("[pgx.initialize] Updating wgcna results...")
+    ## Only fill in cheap legacy fields here; rebuilding svTOM/stats/graph on
+    ## load would recompute the full TOM for old objects.
+    pgx$wgcna <- tryCatch(
+      wgcna.init(pgx$wgcna, compute = FALSE),
+      error = function(e) {
+        warning("[pgx.initialize] could not update wgcna results: ",
+                conditionMessage(e), call. = FALSE)
+        pgx$wgcna
+      }
+    )
+  }
   
   ## ----------------------------------------------------------------
   ## Must haves

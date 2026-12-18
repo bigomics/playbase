@@ -2,10 +2,17 @@
 % Please edit documentation in R/pgx-wgcna.R
 \name{wgcna.init}
 \alias{wgcna.init}
-\title{Init/update function}
+\title{Init/update function. Update older version of wgcna results object.}
 \usage{
-wgcna.init(wgcna, annot = NULL, sv.tom = 40, progress = NULL)
+wgcna.init(wgcna, annot = NULL, sv.tom = 40, progress = NULL, compute = TRUE)
+}
+\arguments{
+\item{annot}{Unused, kept for backward compatibility with older callers.}
+
+\item{compute}{If FALSE, only fill in missing legacy settings and skip the
+expensive derived objects (svTOM, modTraits, stats, graph). Used when
+loading older objects, which should not rebuild a TOM.}
 }
 \description{
-Init/update function
+Init/update function. Update older version of wgcna results object.
 }

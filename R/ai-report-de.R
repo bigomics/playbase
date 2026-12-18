@@ -57,10 +57,12 @@
     check.names = FALSE
   )
   # Older PGX files store no group means (avg.0/avg.1) in gx.meta: leave the
-  # columns out instead of failing the whole report.
+  # columns out instead of failing the whole report. avg.1 is the mean of
+  # the positive (numerator) group, which is the "first" group in the
+  # logFC convention; avg.0 is the reference (second) group.
   if (!is.null(mx[["avg.0"]]) && !is.null(mx[["avg.1"]])) {
-    out$avg_first <- omicsai::omicsai_format_num(mx[["avg.0"]][ord], 3L)
-    out$avg_second <- omicsai::omicsai_format_num(mx[["avg.1"]][ord], 3L)
+    out$avg_first <- omicsai::omicsai_format_num(mx[["avg.1"]][ord], 3L)
+    out$avg_second <- omicsai::omicsai_format_num(mx[["avg.0"]][ord], 3L)
   }
   out$significant_methods <- paste0(support, "/", ncol(qmat))
   out$sign_agreement <- paste0(round(100 * sign_consistent), "%")

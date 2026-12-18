@@ -101,7 +101,7 @@ cleanupAnnotation <- function(genes) {
 #' @export
 getHumanOrtholog <- function(organism, symbols,
                              ortho.methods = c("homologene","gprofiler","babelgene",
-                               "gprofiler2","uppercase"),
+                               "gprofiler2"),
                              verbose = 1) {
   playbase.annotation::getHumanOrtholog(
     organism = organism,
