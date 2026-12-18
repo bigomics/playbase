@@ -49,7 +49,7 @@ jobs:
           ## preprocess) that DESCRIPTION now imports, so install them first.
           ## The timeout turns any future stall into a failure, not a hang.
           timeout 900 docker run --rm --pull=always -e GITHUB_PAT -v "$PWD":/playbase -w /playbase "$DOCKER_TAG" \
-            Rscript -e "for (repo in c('bigomics/playbase.annotation', 'bigomics/playbase.preprocess', 'bigomics/playbase.ingest')) { remotes::install_github(repo, dependencies = FALSE, upgrade = 'never'); pkg <- sub('.*/', '', repo); if (!requireNamespace(pkg, quietly = TRUE)) stop(pkg, ' failed to install') }; devtools::document()"
+            Rscript -e "for (repo in c('bigomics/omicspgx', 'bigomics/playbase.annotation', 'bigomics/playbase.preprocess', 'bigomics/playbase.ingest')) { remotes::install_github(repo, dependencies = FALSE, upgrade = 'never'); pkg <- sub('.*/', '', repo); if (!requireNamespace(pkg, quietly = TRUE)) stop(pkg, ' failed to install') }; if (packageVersion('omicspgx') < '0.3.37') stop('omicspgx is older than 0.3.37'); devtools::document()"
       -
         name: Commit updated documentation
         run: |

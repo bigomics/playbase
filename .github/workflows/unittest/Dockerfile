@@ -36,13 +36,14 @@ RUN Rscript -e "remotes::install_github('bigomics/playbase.ingest', dependencies
 # copy bigomics/playbase code from github checkout
 COPY . /playbase
 
-# Private playbase.annotation and playbase.preprocess are not in the base
-# image. Named explicitly: dev/write_description.R drops Remotes packages from
-# Imports, so install_deps() would skip them. PAT comes in as a build secret,
-# not a layer. install_github only warns on failure, hence the explicit checks.
+# Private omicspgx, playbase.annotation and playbase.preprocess are not at the
+# required versions in the base image. Named explicitly: dev/write_description.R
+# drops Remotes packages from Imports, so install_deps() would skip them. PAT
+# comes in as a build secret, not a layer. install_github only warns on failure,
+# hence the explicit checks.
 RUN --mount=type=secret,id=gh_pat \
     GITHUB_PAT=$(cat /run/secrets/gh_pat) \
-    Rscript -e "for (repo in c('bigomics/playbase.annotation', 'bigomics/playbase.preprocess')) { remotes::install_github(repo, upgrade = 'never'); pkg <- sub('.*/', '', repo); if (!requireNamespace(pkg, quietly = TRUE)) stop(pkg, ' failed to install') }"
+    Rscript -e "for (repo in c('bigomics/omicspgx', 'bigomics/playbase.annotation', 'bigomics/playbase.preprocess')) { remotes::install_github(repo, upgrade = 'never'); pkg <- sub('.*/', '', repo); if (!requireNamespace(pkg, quietly = TRUE)) stop(pkg, ' failed to install') }; if (packageVersion('omicspgx') < '0.3.37') stop('omicspgx is older than 0.3.37')"
 
 RUN set -e && \
     R CMD INSTALL /playbase
