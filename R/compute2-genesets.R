@@ -98,11 +98,6 @@ compute_testGenesets <- function(pgx,
     )
   }
 
-  ## small panels: no top-100 padding of the fisher hit lists (mirrors
-  ## pgx.add_GMT)
-  is.mx <- grepl("metabolomics|lipidomics", pgx$datatype %||% "",
-    ignore.case = TRUE
-  )
   gset.meta <- gset.fitContrastsWithAllMethods(
     gmt = gmt,
     X = X1,
@@ -113,8 +108,7 @@ compute_testGenesets <- function(pgx,
     use.replaid = use.replaid,
     mc.threads = 1,
     mc.cores = NULL,
-    batch.correct = TRUE,
-    fisher.pad = !is.mx
+    batch.correct = TRUE
   )
 
   rownames(gset.meta$timings) <- paste("[test.genesets]", rownames(gset.meta$timings))
