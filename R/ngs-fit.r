@@ -646,6 +646,9 @@ ngs.fitContrastsWithLIMMA <- function(X,
     j0 <- which(ct < 0)
     mean1 <- rowMeans(X1[, j1, drop = FALSE], na.rm = TRUE)
     mean0 <- rowMeans(X1[, j0, drop = FALSE], na.rm = TRUE)
+    if (method == "voom" && !grepl("^IA:*", colnames(exp0)[i])) {
+      top$logFC <- mean1 - mean0
+    }
     top <- cbind(top, "AveExpr0" = mean0, "AveExpr1" = mean1)
 
     if (length(cov.pval) > 0) {
@@ -872,6 +875,7 @@ ngs.fitContrastsWithEDGER <- function(counts,
     kk <- which(rowSums(exp0 != 0, na.rm = TRUE) > 0)
     exp0 <- exp0[kk, , drop = FALSE]
     counts <- counts[, kk, drop = FALSE]
+    if (!is.null(X)) X <- X[, kk, drop = FALSE]
     if (is.null(design)) contr.matrix <- contr.matrix[kk, , drop = FALSE]
     if (!is.null(group)) group <- group[kk]
   }
@@ -884,8 +888,9 @@ ngs.fitContrastsWithEDGER <- function(counts,
     message("[ngs.fitContrastsWithEDGER] fitting EDGER contrasts *without* design, no pruning ")
     res <- .ngs.fitContrastsWithEDGER.nodesign(
       dge = dge, contr.matrix = contr.matrix, method = method,
-      conform.output = conform.output, robust = robust, calc.tmm = calc.tmm,
-      recalc.fc = recalc.fc, plot = plot, timeseries = NULL
+      X = X, conform.output = conform.output, robust = robust,
+      calc.tmm = calc.tmm, recalc.fc = recalc.fc, plot = plot,
+      timeseries = NULL
     )
     return(res)
   }
@@ -894,7 +899,7 @@ ngs.fitContrastsWithEDGER <- function(counts,
     message("[ngs.fitContrastsWithEDGER] fitting EDGER contrasts *without* design, with pruning")
     res <- .ngs.fitContrastsWithEDGER.nodesign.pruned(
       counts = counts, contr.matrix = contr.matrix, covariates = covariates,
-      method = method, group = group, conform.output = conform.output,
+      method = method, group = group, X = X, conform.output = conform.output,
       robust = robust, calc.tmm = calc.tmm, recalc.fc = recalc.fc,
       plot = plot, timeseries = timeseries
     )
@@ -1015,7 +1020,9 @@ ngs.fitContrastsWithEDGER <- function(counts,
     j0 <- which(contr.matrix[, i] < 0)
     mean1 <- rowMeans(X[, j1, drop = FALSE], na.rm = TRUE)
     mean0 <- rowMeans(X[, j0, drop = FALSE], na.rm = TRUE)
-    if (recalc.fc) top$logFC <- (mean1 - mean0)
+    if (recalc.fc && !grepl("^IA:*", colnames(contr.matrix)[i])) {
+      top$logFC <- (mean1 - mean0)
+    }
     top <- cbind(top, "AveExpr0" = mean0, "AveExpr1" = mean1)
     tables[[i]] <- top
     names(tables)[i] <- colnames(contr.matrix)[i]
@@ -1106,7 +1113,9 @@ ngs.fitContrastsWithEDGER <- function(counts,
     j0 <- which(contr.matrix[kk, i] < 0)
     mean1 <- rowMeans(X1[, j1, drop = FALSE], na.rm = TRUE)
     mean0 <- rowMeans(X1[, j0, drop = FALSE], na.rm = TRUE)
-    if (recalc.fc) top$logFC <- (mean1 - mean0)
+    if (recalc.fc && !grepl("^IA:*", colnames(contr.matrix)[i])) {
+      top$logFC <- (mean1 - mean0)
+    }
     top <- cbind(top, "AveExpr0" = mean0, "AveExpr1" = mean1)
 
     ## Regress out covariates (if present). Get p-value.
@@ -1348,6 +1357,7 @@ ngs.fitContrastsWithDESEQ2 <- function(counts,
     kk <- which(rowSums(exp0 != 0, na.rm = TRUE) > 0)
     exp0 <- exp0[kk, , drop = FALSE]
     counts <- counts[, kk, drop = FALSE]
+    if (!is.null(X)) X <- X[, kk, drop = FALSE]
     if (is.null(design)) contr.matrix <- contr.matrix[kk, , drop = FALSE]
     if (!is.null(group)) group <- group[kk]
   }
@@ -1358,6 +1368,7 @@ ngs.fitContrastsWithDESEQ2 <- function(counts,
     contr.matrix = contr.matrix,
     covariates = covariates,
     test = test,
+    X = X,
     timeseries = timeseries,
     prune.samples = prune.samples,
     conform.output = conform.output
@@ -1425,9 +1436,9 @@ ngs.fitContrastsWithDESEQ2 <- function(counts,
         DESeq2::dispersions(dds) <- GenomicRanges::mcols(dds)$dispGeneEst
         suppressWarnings({
           if (test == "LRT") {
-            dds <- try(DESeq2::nbinomLRT(dds), silent = TRUE)
+            dds <- try(DESeq2::nbinomLRT(dds, reduced = ~1), silent = TRUE)
           } else if (test == "glmGamPoi") {
-            dds <- try(DESeq2::nbinomLRT(dds, type = "glmGamPoi"), silent = TRUE)
+            dds <- try(DESeq2::nbinomLRT(dds, reduced = ~1, type = "glmGamPoi"), silent = TRUE)
           } else {
             dds <- try(DESeq2::nbinomWaldTest(dds), silent = TRUE)
           }
@@ -1446,10 +1457,8 @@ ngs.fitContrastsWithDESEQ2 <- function(counts,
     resx$log2BaseMean <- log2(0.0001 + resx$baseMean)
     resx <- as.data.frame(resx)
 
-    if (conform.output) { ## timeseries: keep DESeq2 log2FC
-      if (!grepl("^IA:*", colnames(exp.matrix)[i])) {
-        resx$log2FoldChange <- (resx$AveExpr1 - resx$AveExpr0)
-      }
+    if (!grepl("^IA:*", colnames(exp.matrix)[i])) {
+      resx$log2FoldChange <- (resx$AveExpr1 - resx$AveExpr0)
     }
 
     ## Regress out covariates (if present). Get p-value.
